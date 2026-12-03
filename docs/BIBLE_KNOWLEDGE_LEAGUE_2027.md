@@ -403,3 +403,106 @@ The competition is not ready for a prize-bearing season until:
 ## Immediate recommendation
 
 Start with Phase A and Phase B, not with adding hundreds of random questions to the current browser code. The present Quest.js contains four fixed guardian puzzles and a three-question final review; the current game is not yet structured to run a fair school-year competition. Build the item bank, assessment blueprint and secure scoring service first, then connect the new interactive experiences to the regions.
+
+
+## 13. Head-to-head competition: Knowledge Duels
+
+Wordwardens should let students compete directly while protecting the integrity of the season leaderboard.
+
+### A. Weekly Knowledge Duel
+
+- Pair students only within the same published age / grade division.
+- Use the same assessment blueprint, learning objectives, point values and difficulty distribution for both players.
+- Give each player a different server-generated question form, with equivalent content coverage and difficulty. Randomize passage, scenario and option variants only where the variants have been reviewed as equivalent.
+- Each player receives one official attempt in the same published challenge window.
+- Compare the final rubric-based scores when both attempts close. The higher score wins; equal scores produce a draw.
+- Do not award extra season points merely for playing more opponents. The official score from the scheduled round is counted once in the season ledger; the head-to-head result is displayed as a duel win, draw or loss.
+- If no suitable opponent is available, the learner may still complete the official round and receive the normal score. The system can pair the result later within the same round window.
+- Reveal the result and learning feedback only after the duel window closes. Never expose another student's answers or response history.
+
+### B. What students see
+
+The student-facing League screen should show:
+- Their current division and knowledge level.
+- Their season points and current division rank.
+- Their weekly score and duel record.
+- A progress bar for the current season.
+- Their completed Fundamental Beliefs categories and mastery badges.
+- A public leaderboard using approved display aliases only.
+- The next scheduled round and any supervised checkpoint.
+
+The leaderboard should support the student's division and, where enabled, their own class or school. It must not expose private answer histories, legal names, contact details or personal profiles.
+
+### C. Supervised Scripture Arena
+
+Schools can run live or scheduled tournaments in a classroom, assembly or church youth programme:
+- A teacher starts the session and confirms the roster.
+- All students answer privately on their own device or an approved shared-device workflow.
+- The server issues equivalent randomized forms and closes submissions together.
+- A projected scoreboard uses aliases or teacher-approved display names.
+- A tournament bracket can determine a classroom or school event winner, while the season leaderboard remains based on the published season scoring rules.
+- No open chat, private messaging or voice communication between competitors is required.
+
+### D. Matchmaking and fair ranking
+
+Matchmaking should prioritize the same division, then similar current standing where possible. Matchmaking affects who faces whom, not the number of official season points available. A student's season rank must be calculated from the fixed published assessment events, not from the number or strength of opponents they happened to face.
+
+A head-to-head result may be used as a published tie-break only if this is announced before the season begins. It should not silently replace the stated scoring model.
+
+## 14. The 28 Fundamental Beliefs curriculum
+
+The complete set of 28 Seventh-day Adventist Fundamental Beliefs is a required curriculum strand, not an optional bonus topic. The official church framework groups the beliefs into six categories: God, Humanity, Salvation, Church, Daily Living and Restoration. The curriculum index in `shared/curriculum/28-fundamental-beliefs.v1.json` records the official numbers, titles and categories. It intentionally does not replace Scripture study with memorizing a summary statement.
+
+### How the beliefs appear in the game
+
+- Each belief receives a dedicated learning path with a story-based introduction, relevant Bible passages, a Scripture investigation, an interactive task and a mastery check.
+- Beliefs are connected across the game world. For example, a task can require a learner to connect a belief about Scripture with the passages supporting another doctrine.
+- Students must locate and interpret Bible evidence. A correct doctrinal label alone is not sufficient for advanced mastery.
+- Each belief has foundational, intermediate and advanced assessment objectives. The content editor and theological reviewers approve the passages, answers, distractors and rubrics before any item enters ranked play.
+- The six category areas are visible on a 28-belief mastery map. Completion badges recognize demonstrated understanding, not simply opening a topic.
+- A learner can revisit any belief in practice mode without earning repeatable League Points.
+
+### Difficulty progression by knowledge level
+
+| Player levels | Knowledge stage | Expected challenge |
+|---|---|---|
+| 1–2 | Seeker / Explorer | Identify the topic, find a clearly signposted Bible passage, match a belief to its category and recognize key people or terms |
+| 3–4 | Pathfinder / Scribe | Explain a passage in plain language, identify speaker and context, connect one belief to direct biblical evidence and sequence relevant events |
+| 5–6 | Scholar / Disciple | Compare multiple passages, distinguish a supported conclusion from a weak inference, connect related beliefs and solve multi-step challenges |
+| 7–8 | Guardian / Keeper | Synthesize evidence across Bible books, assess a claim in context, identify misleading proof-text use and apply a biblical principle to an unfamiliar scenario |
+| 9–10 | Steward / Wordwarden | Complete integrated investigations using several passages and doctrines, defend a conclusion with textual evidence, assess competing interpretations and complete advanced application challenges |
+
+Promotion must require both progress and demonstrated mastery. XP alone must not unlock the highest knowledge stages. Each stage should include a short mastery gate covering more than one skill so players cannot level up merely by replaying easy activities.
+
+### Critical fairness rule: adaptive learning versus ranked play
+
+Practice and story challenges may adapt individually: a learner who is struggling receives extra scaffolding and review, while a learner who has mastered the material receives more complex tasks.
+
+Ranked challenges must not silently give different players different difficulty levels. Within each age division and scheduled round, all students must receive equivalent blueprints, scoring rubrics, time windows and skill coverage. The season may progress from easier to harder rounds over time, but that progression applies to the whole division at the same scheduled point.
+
+### Theological and educational quality
+
+The official Fundamental Beliefs describe the Church's understanding of Scripture and are grounded in the conviction of Sola Scriptura. Accordingly, scored questions should make Scripture the evidence base. The belief statements provide the curriculum structure; they must not be used as a substitute for reading passages in context.
+
+Before release, every belief unit requires:
+1. A verified title, category and learning objective.
+2. Selected Bible passages checked in context.
+3. A clear distinction between what the passage states and what the learner is asked to infer.
+4. An age-appropriate explanation and vocabulary review.
+5. Theological review by an authorized Adventist educator or content editor.
+6. Assessment items at all three difficulty bands.
+7. A review of translation permissions for any quoted Bible text.
+
+The official list and wording should be checked against the General Conference source before each new season, because the Church notes that the statements may be revised at a General Conference Session.
+
+## 15. Competition launch requirements
+
+Knowledge Duels and the public season leaderboard must not be presented as prize-ready until:
+- Equivalent question forms have been piloted and shown to be comparable.
+- Matching, late submissions, absent opponents and technical failures are handled consistently.
+- Each student receives only the permitted official attempts.
+- A duel can never award points twice for the same scheduled round.
+- Leaderboard aliases and division filters work correctly.
+- Teachers can pause, review and correct a round with an auditable reason.
+- The 28-belief curriculum has passed theological, reading-level and assessment review.
+- Students and parents / schools receive the rules, privacy notice and consent information applicable to the participating schools.
