@@ -51,7 +51,7 @@ export class World{
    attr.setZ(i,hills+rim);
   }
   terrain.computeVertexNormals();
-  const ground=new THREE.Mesh(terrain,new THREE.MeshStandardMaterial({map:tex,color:0xb4bd9a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.15;ground.receiveShadow=false;this.scene.add(ground);
+  const ground=new THREE.Mesh(terrain,new THREE.MeshStandardMaterial({map:tex,color:0xb4bd9a,roughness:1}));ground.name='VALLEY_TERRAIN';ground.rotation.x=-Math.PI/2;ground.position.y=-.15;ground.receiveShadow=false;this.scene.add(ground);this.terrainMesh=ground;
   const waterMat=new THREE.MeshPhysicalMaterial({color:0x4e91a0,roughness:.22,metalness:.12,clearcoat:.8,clearcoatRoughness:.2});
   const curve=new THREE.CatmullRomCurve3([v(8,-.22,27),v(16,-.22,25),v(24,-.22,30),v(30,-.22,39),v(42,-.22,42),v(56,-.22,39)]);
   const points=curve.getPoints(80),verts=[],idx=[];
