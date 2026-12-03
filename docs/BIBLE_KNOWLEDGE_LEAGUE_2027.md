@@ -104,7 +104,7 @@ The exact distribution can change by age division and curriculum unit, but it mu
 - Give each attempt a unique server-generated challenge ID and seed.
 - Store the blueprint version and item versions used for every scored attempt.
 - Keep questions balanced by learning objective and difficulty; never allow random selection to produce an easier or harder test by accident.
-- Build enough bank depth for the number of rounds and expected participants. Initial target: at least 300 reviewed item variants for the first full season, expanding by region and division.
+- Build enough bank depth for the number of rounds and expected participants. Pilot target: 60–100 reviewed items per division. Full-season target: at least 300 approved item variants per division, expanding by region and learning objective. The no-repeat rule applies per learner; cohort-wide exposure is separately monitored.
 
 ## 4. Learning progression: XP, levels and mastery
 
