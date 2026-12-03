@@ -187,6 +187,41 @@
     "approvedAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "fundamentalBeliefNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 28,
+      "description": "Official Seventh-day Adventist Fundamental Belief number assessed by this item."
+    },
+    "fundamentalBeliefCategory": {
+      "enum": [
+        "god",
+        "humanity",
+        "salvation",
+        "church",
+        "daily-living",
+        "restoration"
+      ],
+      "description": "Curriculum category ID from the approved 28-belief curriculum index."
+    },
+    "levelBand": {
+      "enum": [
+        "levels-1-2",
+        "levels-3-4",
+        "levels-5-6",
+        "levels-7-8",
+        "levels-9-10"
+      ],
+      "description": "Intended player knowledge-level band. Practice may adapt; ranked forms must follow the division blueprint."
     }
+  },
+  "dependentRequired": {
+    "fundamentalBeliefNumber": [
+      "fundamentalBeliefCategory"
+    ],
+    "fundamentalBeliefCategory": [
+      "fundamentalBeliefNumber"
+    ]
   }
 }
