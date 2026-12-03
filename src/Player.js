@@ -99,11 +99,58 @@ function addBoundedFallback(physics,staticBody,mesh){
   return false;
  }
 }
+function cameraOccluder(mesh){
+ if(!solidCandidate(mesh))return false;
+ mesh.updateWorldMatrix(true,false);
+ const box=new THREE.Box3().setFromObject(mesh),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+ if(center.y<.2||center.y>18)return false;
+ if(size.x<.55&&size.y<1.25&&size.z<.55)return false;
+ if(size.x>42||size.y>22||size.z>42)return false;
+ return true;
+}
 function addSolidMesh(physics,staticBody,mesh,stats){
  if(!solidCandidate(mesh))return;
  if(addTriangleCollider(physics,staticBody,mesh)){stats.trimeshes++;return;}
  if(addBoundedFallback(physics,staticBody,mesh)){stats.boxes++;return;}
  stats.skipped++;
+}
+
+const touchState={x:0,y:0,jump:false,sprint:false};
+let stickPointer=null;
+function installTouchControls(){
+ const root=document.getElementById('touchControls');
+ const pad=document.getElementById('moveStick');
+ const knob=document.getElementById('moveStickKnob');
+ if(!root||!pad||!knob)return;
+ const updateStick=e=>{
+  const rect=pad.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+  const radius=rect.width*.34,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),scale=len>radius?radius/len:1;
+  const x=dx*scale,y=dy*scale;
+  touchState.x=x/radius;touchState.y=-y/radius;
+  knob.style.transform='translate('+x+'px,'+y+'px)';
+ };
+ const release=()=>{
+  stickPointer=null;touchState.x=0;touchState.y=0;knob.style.transform='translate(0px,0px)';
+ };
+ pad.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;pad.setPointerCapture(e.pointerId);updateStick(e);});
+ pad.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e);});
+ pad.addEventListener('pointerup',release);pad.addEventListener('pointercancel',release);pad.addEventListener('lostpointercapture',release);
+ const hold=(id,key)=>{const button=document.getElementById(id);if(!button)return;
+  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touchState[key]=true;button.classList.add('pressed');});
+  const end=()=>{touchState[key]=false;button.classList.remove('pressed');};
+  button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
+ };
+ hold('touchJump','jump');hold('touchSprint','sprint');
+ const interact=document.getElementById('touchInteract');
+ interact?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('wordwardens:interact')));
+}
+function readGamepad(){
+ const pads=navigator.getGamepads?.();
+ if(!pads)return {x:0,y:0,jump:false,sprint:false};
+ const pad=Array.from(pads).find(Boolean);
+ if(!pad)return {x:0,y:0,jump:false,sprint:false};
+ const dz=v=>Math.abs(v)>.16?v:0;
+ return {x:dz(pad.axes?.[0]||0),y:-dz(pad.axes?.[1]||0),jump:!!pad.buttons?.[0]?.pressed,sprint:!!(pad.buttons?.[10]?.pressed||pad.buttons?.[4]?.pressed)};
 }
 
 export class Player{
@@ -139,7 +186,7 @@ export class Player{
    const root=world?.gltf?.[id]?.scene;
    if(!root)continue;
    root.updateMatrixWorld(true);
-   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+   root.traverse(mesh=>{addSolidMesh(physics,staticBody,mesh,stats);if(cameraOccluder(mesh))cameraMeshes.push(mesh);});
   }
 
   // Old Town props (benches, planters, pillars and the gate details) receive their
@@ -180,9 +227,9 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=3.0;controls.maxDistance=7.2;
+  controls.minDistance=2.8;controls.maxDistance=8.2;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
-  controls.smoothTime=.075;controls.draggingSmoothTime=.055;
+  controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
   controls.colliderMeshes=cameraMeshes;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
@@ -190,8 +237,8 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(SPAWN.x+.55,SPAWN.y+3.05,SPAWN.z+4.15,
-   SPAWN.x,SPAWN.y+1.05,SPAWN.z,false);
+  controls.setLookAt(SPAWN.x+1.0,SPAWN.y+2.75,SPAWN.z+4.55,
+   SPAWN.x,SPAWN.y+1.12,SPAWN.z,false);
   physics.step();
 
   window.addEventListener('keydown',e=>{
@@ -200,6 +247,7 @@ export class Player{
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>keys.clear());
+  installTouchControls();
   return new Player({scene,camera,renderer,physics,body,collider,controller,controls,spawn:{...SPAWN}});
  }
  constructor(o){
@@ -218,8 +266,8 @@ export class Player{
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
-   this.pos.x+.55,this.pos.y+3.05,this.pos.z+4.15,
-   this.pos.x,this.pos.y+1.05,this.pos.z,false
+   this.pos.x+1.0,this.pos.y+2.75,this.pos.z+4.55,
+   this.pos.x,this.pos.y+1.12,this.pos.z,false
   );
   if(this.actor)this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
  }
@@ -228,11 +276,14 @@ export class Player{
   if(!keys.has('KeyR'))this.resetQueued=false;
   const f=new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),this.controls.azimuthAngle);
   const r=new THREE.Vector3(-f.z,0,f.x);
-  const ix=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
-  const iz=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+  const pad=readGamepad();
+  const keyX=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+  const keyY=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+  const ix=THREE.MathUtils.clamp(keyX+touchState.x+pad.x,-1,1);
+  const iz=THREE.MathUtils.clamp(keyY+touchState.y+pad.y,-1,1);
   const input=new THREE.Vector3().addScaledVector(r,ix).addScaledVector(f,iz);
   if(input.lengthSq()>1)input.normalize();
-  this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight');
+  this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight')||touchState.sprint||pad.sprint;
   const speed=this.sprinting?8.4:5.1;
   const target=input.clone().multiplyScalar(speed);
   const accelerating=input.lengthSq()>.001;
@@ -240,10 +291,10 @@ export class Player{
   const blend=1-Math.exp(-response*dt);
   this.velocity.x=THREE.MathUtils.lerp(this.velocity.x,target.x,blend);
   this.velocity.z=THREE.MathUtils.lerp(this.velocity.z,target.z,blend);
-  if(this.grounded&&keys.has('Space')&&!this.jumpQueued){
+  if(this.grounded&&(keys.has('Space')||touchState.jump||pad.jump)&&!this.jumpQueued){
    this.ySpeed=7.8;this.grounded=false;this.jumpQueued=true;
   }
-  if(!keys.has('Space'))this.jumpQueued=false;
+  if(!keys.has('Space')&&!touchState.jump&&!pad.jump)this.jumpQueued=false;
   this.ySpeed=Math.max(this.ySpeed-25*dt,-18);
   this.controller.computeColliderMovement(this.collider,{
    x:this.velocity.x*dt,y:this.ySpeed*dt,z:this.velocity.z*dt
