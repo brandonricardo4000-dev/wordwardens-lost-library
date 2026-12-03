@@ -174,7 +174,17 @@ $('pauseBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('pauseScreen');};
 $('resume').onclick=()=>{UI.hide('pauseScreen');paused=false;modalOpen=false;};
 $('mapBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('mapScreen');updateMap();};
 function openCodex(){const text=state.codex.length?state.codex.map((v,i)=>`${i+1}. ${v.ref}\n“${v.verse}”\n${v.lesson}`).join('\n\n'):'Your Scripture Codex is empty. Recover an Echo Seal to add the verse and its meaning.';UI.dialogue('SCRIPTURE CODEX',text,'VERSES YOU HAVE RESTORED');paused=true;modalOpen=true;}
-function openJournal(){const clues=world.markers.filter(m=>state.clues.includes(m.id)).map(m=>'• '+m.title).join('\n');const recovered=GUARDIANS.filter(g=>state.recovered[g.id]).map(g=>'• '+g.lie+' — '+g.name).join('\n');UI.dialogue('FIELD JOURNAL',`THE MISSION\nRescue Mira and restore the four Echo Seals.\n\nSEALS RECOVERED\n${recovered||'None yet'}\n\nDISCOVERIES\n${clues||'No clues discovered yet'}\n\nReturn recovered fragments to the Waystone in Old Town.`, 'YOUR NOTES FROM THE VALLEY');paused=true;modalOpen=true;}
+function openJournal(){
+ const clues=world.markers.filter(m=>state.clues.includes(m.id)).map(m=>'• '+m.title).join('\n');
+ const recovered=GUARDIANS.filter(g=>state.recovered[g.id]).map(g=>'• '+g.lie+' — '+g.name).join('\n');
+ const quests=world.markers.filter(m=>m.challenge).map(m=>(state.sideQuests[m.id]?'✓ ':'○ ')+m.title).join('\n');
+ const masteredBeliefs=Object.values(state.beliefsProgress||{}).reduce((total,p)=>total+(p.completedStages?.length||0),0);
+ const beliefCount=Object.keys(state.beliefsProgress||{}).length;
+ UI.dialogue('FIELD JOURNAL',
+  `THE MISSION\nRescue Mira and restore the four Echo Seals.\n\nSEALS RECOVERED\n${recovered||'None yet'}\n\nDISCOVERY QUESTS\n${quests||'Explore the valley to find your first investigation.'}\n\nFIELD NOTES\n${clues||'No clues discovered yet'}\n\nSCRIPTURE ACADEMY\n${masteredBeliefs} mastery stages completed across ${beliefCount} belief path(s).\n\nReturn recovered fragments to the Waystone, investigate the landmarks and study the Scripture passages.`,
+  'YOUR JOURNEY RECORD');
+ paused=true;modalOpen=true;
+}
 const academy=createBeliefAcademy({state,save,onProgress:updateVitals,setPaused:value=>{paused=value;modalOpen=value;}});
 
 const settingsKey='wordwardens-accessibility-v1';
