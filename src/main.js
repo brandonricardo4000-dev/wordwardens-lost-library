@@ -189,8 +189,8 @@ function applyAccessibility(){
   const sensitivity=accessibility.cameraSensitivity;
   player.controls.azimuthRotateSpeed=.78*sensitivity;
   player.controls.polarRotateSpeed=.68*sensitivity;
-  player.controls.smoothTime=accessibility.reducedMotion?.16:.11;
-  player.controls.draggingSmoothTime=accessibility.reducedMotion?.12:.075;
+  player.controls.smoothTime=accessibility.reducedMotion ? 0.16 : 0.11;
+  player.controls.draggingSmoothTime=accessibility.reducedMotion ? 0.12 : 0.075;
  }
  $('settingTextScale').value=accessibility.textScale;
  $('settingTextScaleValue').textContent=Math.round(accessibility.textScale*100)+'%';
