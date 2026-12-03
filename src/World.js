@@ -109,11 +109,32 @@ export class World{
   // Consistent half-timbered houses frame the square but leave the central street open.
   const house=(name,x,z,rotation)=>{
    const g=new THREE.Group();g.name=name;g.position.set(x,0,z);g.rotation.y=rotation;town.add(g);
-   const wall=add(g,new THREE.BoxGeometry(8.2,5.35,8.2),mats.wall,0,2.68,0);
-   wall.castShadow=true;wall.receiveShadow=true;this.cameraMeshes.push(wall);
-   // Stone footing and projecting sills.
-   add(g,new THREE.BoxGeometry(8.65,.48,8.65),mats.stone,0,.24,0);
-   // Gable triangles on both ends.
+   // The building is now a walk-in room. Separate wall segments leave a real
+   // doorway instead of surrounding the player with one solid collision box.
+   const wallMat=mats.wall;
+   const back=add(g,new THREE.BoxGeometry(8.2,5.35,.34),wallMat,0,2.68,-4.04);
+   const left=add(g,new THREE.BoxGeometry(.34,5.35,8.2),wallMat,-4.04,2.68,0);
+   const right=add(g,new THREE.BoxGeometry(.34,5.35,8.2),wallMat,4.04,2.68,0);
+   const frontLeft=add(g,new THREE.BoxGeometry(3.0,5.35,.34),wallMat,-2.6,2.68,4.04);
+   const frontRight=add(g,new THREE.BoxGeometry(3.0,5.35,.34),wallMat,2.6,2.68,4.04);
+   const lintel=add(g,new THREE.BoxGeometry(2.2,2.55,.34),wallMat,0,4.08,4.04);
+   const shell=[back,left,right,frontLeft,frontRight,lintel];
+   shell.forEach(mesh=>{mesh.castShadow=true;mesh.receiveShadow=true;this.cameraMeshes.push(mesh);});
+   // Raised stone sill and a walkable interior floor.
+   add(g,new THREE.BoxGeometry(8.65,.38,8.65),mats.stone,0,.19,0);
+   add(g,new THREE.BoxGeometry(7.85,.16,7.85),mats.paving,0,.42,0,false);
+   const toWorld=(lx,lz)=>({x:x+Math.cos(rotation)*lx+Math.sin(rotation)*lz,z:z-Math.sin(rotation)*lx+Math.cos(rotation)*lz});
+   const wallVolume=(lx,lz,hx,hy,hz)=>{
+    const p=toWorld(lx,lz);
+    this.collisionVolumes.push({x:p.x,y:2.68,z:p.z,hx,hy,hz,rotationY:rotation});
+   };
+   wallVolume(0,-4.04,4.12,2.68,.2);
+   wallVolume(-4.04,0,.2,2.68,4.1);
+   wallVolume(4.04,0,.2,2.68,4.1);
+   wallVolume(-2.6,4.04,1.5,2.68,.2);
+   wallVolume(2.6,4.04,1.5,2.68,.2);
+   wallVolume(0,4.04,1.12,1.28,.2);
+   // Gables on both ends.
    for(const front of [-1,1]){
     const zz=front*4.13;
     const geo=new THREE.BufferGeometry();
@@ -123,36 +144,46 @@ export class World{
     geo.setIndex([0,1,2]);geo.computeVertexNormals();
     const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;
    }
-   // Two roof slopes; roof panels carry the same tile pattern across every building.
+   // Tiled roof planes and ridge beam.
    const leftRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,-2.25,6.27,0);
    leftRoof.rotation.z=.42;this.cameraMeshes.push(leftRoof);
    const rightRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,2.25,6.27,0);
    rightRoof.rotation.z=-.42;this.cameraMeshes.push(rightRoof);
    add(g,new THREE.BoxGeometry(.25,.28,9.25),mats.wood,0,7.34,0);
-   // Timber frame on the visible front elevation.
-   for(const bx of [-3.85,0,3.85])add(g,new THREE.BoxGeometry(.24,5.2,.25),mats.wood,bx,2.65,4.18);
+   // Timber frame and open doorway with proper posts and lintel.
+   for(const bx of [-3.85,3.85])add(g,new THREE.BoxGeometry(.24,5.2,.25),mats.wood,bx,2.65,4.18);
    for(const by of [.38,2.55,5.05])add(g,new THREE.BoxGeometry(8.2,.24,.25),mats.wood,0,by,4.18);
-   // Door, framed windows and warm interior glass.
-   add(g,new THREE.BoxGeometry(1.48,2.7,.22),mats.door,0,1.45,4.31);
-   add(g,new THREE.BoxGeometry(1.52,.18,.26),mats.woodLight,0,2.72,4.32);
-   add(g,new THREE.SphereGeometry(.075,10,8),mats.gold,.48,1.45,4.46);
-   for(const wx of [-2.25,2.25]){
-    add(g,new THREE.BoxGeometry(1.55,1.72,.22),mats.wood,wx,3.35,4.31);
-    add(g,new THREE.BoxGeometry(1.18,1.35,.07),mats.glass,wx,3.35,4.44);
-    add(g,new THREE.BoxGeometry(.13,1.48,.1),mats.woodLight,wx,3.35,4.5);
-    add(g,new THREE.BoxGeometry(1.3,.13,.1),mats.woodLight,wx,3.35,4.5);
-    add(g,new THREE.BoxGeometry(1.7,.16,.34),mats.stone,wx,2.45,4.35);
+   add(g,new THREE.BoxGeometry(.18,2.7,.3),mats.woodLight,-1.12,1.35,4.23);
+   add(g,new THREE.BoxGeometry(.18,2.7,.3),mats.woodLight,1.12,1.35,4.23);
+   add(g,new THREE.BoxGeometry(2.42,.18,.3),mats.woodLight,0,2.72,4.23);
+   // A hinged door stands open inside the room, leaving the entrance unobstructed.
+   const openDoor=new THREE.Group();openDoor.position.set(-1.02,.12,3.91);openDoor.rotation.y=-.95;g.add(openDoor);
+   add(openDoor,new THREE.BoxGeometry(1.9,2.55,.14),mats.door,.95,1.28,0);
+   add(openDoor,new THREE.BoxGeometry(.12,2.42,.08),mats.woodLight,1.5,1.28,.09);
+   add(g,new THREE.SphereGeometry(.07,10,8),mats.gold,-.63,1.4,2.95);
+   for(const wx of [-2.55,2.55]){
+    add(g,new THREE.BoxGeometry(1.35,1.55,.2),mats.wood,wx,3.35,4.2);
+    add(g,new THREE.BoxGeometry(1.05,1.2,.07),mats.glass,wx,3.35,4.32);
+    add(g,new THREE.BoxGeometry(.12,1.34,.08),mats.woodLight,wx,3.35,4.38);
+    add(g,new THREE.BoxGeometry(1.2,.12,.08),mats.woodLight,wx,3.35,4.38);
+    add(g,new THREE.BoxGeometry(1.55,.14,.3),mats.stone,wx,2.5,4.25);
    }
-   // Cross braces make the timber language coherent without filling the street with props.
-   for(const sx of [-1,1]){
-    const beam=add(g,new THREE.BoxGeometry(.18,3.0,.2),mats.wood,sx*1.9,3.75,4.2);
-    beam.rotation.z=sx*.72;
+   // A furnished interior gives the player a reason to enter.
+   const shelf=add(g,new THREE.BoxGeometry(2.35,2.65,.48),mats.wood,0,1.82,-3.72);
+   for(let level=0;level<4;level++){
+    add(g,new THREE.BoxGeometry(2.12,.12,.52),mats.woodLight,0,.75+level*.62,-3.42);
+    for(let book=0;book<5;book++){
+     const tome=add(g,new THREE.BoxGeometry(.24,.36,.25),new THREE.MeshStandardMaterial({color:[0x8c4d3e,0x657c74,0xc4a35f,0x435b73,0x8b7654][(book+level)%5],roughness:.9}),-.82+book*.41,.99+level*.62,-3.42);
+     tome.rotation.z=(book%2?1:-1)*.05;
+    }
    }
-   // One chimney per roof, placed away from the street-facing camera line.
+   add(g,new THREE.BoxGeometry(2.5,.16,1.25),mats.woodLight,0,.92,-.3);
+   for(const lx of [-1,1])add(g,new THREE.BoxGeometry(.16,.86,.16),mats.wood,lx,.45,-.3);
+   add(g,new THREE.BoxGeometry(.95,.1,.72),mats.gold,-.35,1.06,-.3,false);
+   add(g,new THREE.BoxGeometry(.9,.1,.7),mats.cream,.35,1.06,-.3,false);
+   // Chimney remains on the rear roof slope.
    add(g,new THREE.BoxGeometry(.9,1.8,.9),mats.stone,2.7,7.0,-2.3);
    add(g,new THREE.BoxGeometry(1.05,.18,1.05),mats.woodLight,2.7,7.95,-2.3);
-   // A single conservative footprint collider blocks the actual building shell.
-   this.collisionVolumes.push({x,y:2.68,z,hx:4.18,hy:2.72,hz:4.18,rotationY:rotation});
   };
   house('WESTERN_TAVERN',-16,1,Math.PI/2);
   house('EASTERN_BAKERY',16,1,-Math.PI/2);
