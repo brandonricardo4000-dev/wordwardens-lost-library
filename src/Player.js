@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 CameraControls.install({THREE});
 const keys=new Set();
-const SPAWN={x:0,y:1.02,z:27};
+const SPAWN={x:0,y:1.02,z:12};
 
 export class Player{
  static async create(scene,camera,renderer,world){
