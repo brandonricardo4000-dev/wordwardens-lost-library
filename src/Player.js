@@ -100,7 +100,20 @@ export class Player{
   // Conservative collision: solid architectural surfaces only. Tables, stalls and
   // small props stay visual so they cannot turn narrow streets into sealed rooms.
   const staticBody=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  const cameraMeshes=[];
+  const cameraMeshes=[...(world?.cameraMeshes||[])];
+  // These hand-authored footprints are the authoritative collision for rebuilt Old Town.
+  for(const volume of world?.collisionVolumes||[]){
+   const rotation=new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0,1,0),volume.rotationY||0
+   );
+   physics.createCollider(
+    RAPIER.ColliderDesc.cuboid(volume.hx,volume.hy,volume.hz)
+     .setTranslation(volume.x,volume.y,volume.z)
+     .setRotation({x:rotation.x,y:rotation.y,z:rotation.z,w:rotation.w})
+     .setFriction(.85),
+    staticBody
+   );
+  }
   let triangleCount=0,boxCount=0;
   for(const gltf of Object.values(world?.gltf||{})){
    const root=gltf?.scene;
