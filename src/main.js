@@ -9,7 +9,7 @@ const canvas=$('world');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.17;renderer.shadowMap.enabled=false;
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xb9c8b2,78,185);
-const camera=new THREE.PerspectiveCamera(53,innerWidth/innerHeight,.1,500);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,500);
 const hemi=new THREE.HemisphereLight(0xd8e9ef,0x52634a,1.75);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe4bb,2.1);sun.position.set(-55,85,35);scene.add(sun);
 const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45);scene.add(fill);
@@ -99,7 +99,7 @@ async function init(){
   $('loadFill').style.width='82%';
   elderActor=world.spawnCharacter(elderG);elderActor.group.position.set(-1,0,9);elderActor.group.rotation.y=Math.PI;
   miraActor=world.spawnCharacter(miraG);miraActor.group.position.set(63,0,-8);miraActor.group.visible=state.bossDefeated&&!state.rescued;
-  player=await Player.create(scene,camera,renderer);const hero=world.spawnCharacter(heroG);player.setActor(hero);
+  player=await Player.create(scene,camera,renderer,world);const hero=world.spawnCharacter(heroG);player.setActor(hero);
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;actors[g.id]=actor;enemyActors.push(actor);}
   bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
