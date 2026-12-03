@@ -17,7 +17,7 @@ const sun=new THREE.DirectionalLight(0xffe4bb,2.15);sun.position.set(-55,85,35);
 const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45);scene.add(fill);
 const sky=new Sky();sky.scale.setScalar(450000);scene.add(sky);const su=sky.material.uniforms;su.turbidity.value=7;su.rayleigh.value=1.9;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.82;const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(82),THREE.MathUtils.degToRad(215));su.sunPosition.value.copy(sunDir);
 const world=new World(scene,(p,id)=>{$('loadFill').style.width=(6+p*55)+'%';$('loadText').textContent=`Building ${id||'the valley'}…`;});
-let player,actors={},enemyActors=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
+let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
 const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],beliefsProgress:{},sideQuests:{},xp:0,hp:100,bossDefeated:false,rescued:false};
 const saveKey='wordwardens-lost-library-v7';
 try{const saved=JSON.parse(localStorage.getItem(saveKey)||'null');if(saved)Object.assign(state,saved);}catch{}
@@ -55,6 +55,7 @@ function nearestTarget(){
  if(pending.length)candidates.push({id:'waystone',label:'Restore the Echo Seals',x:-4.5,z:3.5,d:dist(p,{x:-4.5,z:3.5})});
  for(const g of GUARDIANS){if(!state.recovered[g.id])candidates.push({id:g.id,label:`Face ${g.name}`,x:g.x,z:g.z,d:dist(p,g)});}
  for(const q of world.markers){if(!state.clues.includes(q.id))candidates.push({id:q.id,label:q.challenge?`Investigate ${q.name}`:`Examine ${q.name}`,x:q.x,z:q.z,d:dist(p,q)});}
+ for(const n of townCitizens){const np=n.actor.group.position;candidates.push({id:n.id,label:`Speak with ${n.name}`,x:np.x,z:np.z,d:dist(p,np)});}
  if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
  if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
  candidates.sort((a,b)=>a.d-b.d);return candidates[0]?.d<4.2?candidates[0]:null;
@@ -73,6 +74,14 @@ function restoreSeals(){
 function interact(id){
  if(id==='elder'){state.elderMet=true;save();dialogueOpen('ELDER ASHER','The Hollow King has taken Mira and scattered four Echo Seals. Each guardian protects a lie: fear, deceit, pride and despair. You may face them in any order. Search the valley for clues, test every answer against Scripture, then bring each seal back here. The Waystone will open the fortress when all four truths are restored.','KEEPER OF OLD TOWN');setObjective();return;}
  if(id==='waystone'){restoreSeals();return;}
+ const citizen=townCitizens.find(n=>n.id===id);
+ if(citizen){
+  citizen.talks++;
+  const text=citizen.talks===1?citizen.intro:citizen.followup;
+  citizen.actor.play('idle');
+  dialogueOpen(citizen.name,text,citizen.role);
+  return;
+ }
  const g=GUARDIANS.find(x=>x.id===id);
  if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}openPuzzle(g,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('attack',true);setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
  const clue=world.markers.find(x=>x.id===id);
@@ -103,9 +112,23 @@ function updateVitals(){
 }
 function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
 let lastArea='town',targetTimer=0,mapTimer=0;
+
+function updateCitizens(dt){
+ for(const n of townCitizens){
+  const target=n.path[n.pathIndex];
+  const p=n.actor.group.position;
+  const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz);
+  if(d<.22){n.pathIndex=(n.pathIndex+1)%n.path.length;n.actor.play('idle');continue;}
+  const step=Math.min(d,.58*dt);
+  p.x+=dx/d*step;p.z+=dz/d*step;
+  n.actor.group.rotation.y=Math.atan2(dx,dz);
+  n.actor.play('walk');
+ }
+}
+
 function frame(now){
  requestAnimationFrame(frame);const dt=Math.min(.04,(now-last)/1000||.016);last=now;clock+=dt;
- if(!paused&&player){player.update(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
+ if(!paused&&player){player.update(dt);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
  world.update(dt,clock);
  if(started){mapTimer-=dt;if(mapTimer<=0){mapTimer=.35;updateMap();}}
  renderer.render(scene,camera);
@@ -121,6 +144,20 @@ async function init(){
   $('loadFill').style.width='82%';
   elderActor=world.spawnCharacter(elderG);elderActor.group.position.set(-1,0,9);elderActor.group.rotation.y=Math.PI;
   miraActor=world.spawnCharacter(miraG);miraActor.group.position.set(63,0,-8);miraActor.group.visible=state.bossDefeated&&!state.rescued;
+  const dressCitizen=(actor,tint)=>{
+   actor.model.traverse(o=>{if(!o.isMesh||!o.material)return;
+    const tintOne=m=>{const copy=m.clone();if(copy.color)copy.color.multiply(new THREE.Color(tint));return copy;};
+    o.material=Array.isArray(o.material)?o.material.map(tintOne):tintOne(o.material);
+   });
+  };
+  const merchant=world.spawnCharacter(heroG);merchant.group.position.set(8.4,0,15.5);merchant.group.rotation.y=Math.PI;dressCitizen(merchant,'#c18a58');
+  const scribe=world.spawnCharacter(elderG);scribe.group.position.set(2.2,0,7.6);scribe.group.rotation.y=Math.PI/2;dressCitizen(scribe,'#879eaf');
+  townCitizens=[
+   {id:'town-merchant',name:'Leah the Merchant',role:'MARKET KEEPER',actor:merchant,talks:0,
+    path:[{x:8.4,z:15.5},{x:10.2,z:15.1},{x:9.5,z:12.7},{x:8.4,z:15.5}],pathIndex:0,intro:'Welcome to Old Town. Trade is more than exchanging goods. A fair merchant tells the truth, uses honest measures and remembers that every neighbour has dignity. Explore the market and the fields; the miller has left a record near the windmill.',followup:'The market is busy, but a good name is worth more than a quick bargain. Remember Proverbs 11:1 when you make choices.'},
+   {id:'town-scribe',name:'Eliab the Archivist',role:'KEEPER OF THE READING STAND',actor:scribe,talks:0,
+    path:[{x:2.2,z:7.6},{x:3.6,z:8.8},{x:2.7,z:10.1},{x:2.2,z:7.6}],pathIndex:0,intro:'The archive is open to any traveller willing to study carefully. Begin with the passage itself. Ask who is speaking, what problem is being addressed and how the words fit the larger story. The Scriptorium holds a record for those who investigate.',followup:'A verse removed from its context can be made to say almost anything. Read the surrounding passage before drawing a conclusion.'}
+  ];
   player=await Player.create(scene,camera,renderer,world);const hero=world.spawnCharacter(heroG);player.setActor(hero);
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;actors[g.id]=actor;enemyActors.push(actor);}
