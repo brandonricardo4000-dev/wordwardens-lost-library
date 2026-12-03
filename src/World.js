@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import {enhanceWorld} from './WorldEnhancements.js';
 
 export const ASSETS={
  town:'https://cdn.3dassets.dev/assets/32797/v1/model.glb',
@@ -25,13 +26,13 @@ export const LOCATIONS=[
 ];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export class World{
- constructor(scene,onProgress=()=>{}){this.scene=scene;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];}
+ constructor(scene,onProgress=()=>{}){this.scene=scene;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];this.foliageMeshes=[];}
  loadGLTF(url){return new Promise((resolve,reject)=>this.loader.load(url,resolve,undefined,reject));}
  async load(){
   const env=[['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
   let done=0;
   await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id]);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('Environment model did not load:',id,e);}done++;this.onProgress(.45*done/env.length,id);}));
-  this.addTerrain();this.addOldTown();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();
+  this.addTerrain();this.addOldTown();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();enhanceWorld(this);
   return this;
  }
 
@@ -242,9 +243,16 @@ export class World{
   defs.forEach((d,i)=>{const marker=this.marker(d[2],d[3],i===0?0xe6c27b:0x75bfb0);this.markers.push({id:d[0],name:d[1],x:d[2],z:d[3],title:d[4],text:d[5],marker,visited:false});});
  }
  marker(x,z,color=0xd8b873){
-  const g=new THREE.Group();g.position.set(x,2.3,z);this.scene.add(g);
-  const m=new THREE.Mesh(new THREE.OctahedronGeometry(.25,1),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.6,metalness:.25,roughness:.2}));g.add(m);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.025,6,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.75}));ring.rotation.x=Math.PI/2;g.add(ring);return g;
+  // Discoveries are physical ground-level waypoints, not floating UFO-like icons.
+  const g=new THREE.Group();g.position.set(x,0,z);g.name='DISCOVERY_BEACON';this.scene.add(g);
+  const stone=new THREE.Mesh(new THREE.CylinderGeometry(.24,.34,.22,8),new THREE.MeshStandardMaterial({color:0x777d6c,roughness:1}));
+  stone.position.y=.11;stone.castShadow=true;stone.receiveShadow=true;g.add(stone);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.025,6,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.62}));
+  ring.rotation.x=Math.PI/2;ring.position.y=.035;g.add(ring);
+  const glyph=new THREE.Mesh(new THREE.OctahedronGeometry(.17,1),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.42,metalness:.25,roughness:.28}));
+  glyph.position.y=.62;g.add(glyph);
+  const light=new THREE.PointLight(color,.28,3.6,2);light.position.y=.75;g.add(light);
+  g.userData.glyph=glyph;g.userData.ring=ring;return g;
  }
  addLanterns(){
   const positions=[[-11,0,15],[-20,0,1],[-20,0,-14],[-11,0,-17],[11,0,15],[20,0,1],[20,0,-14],[11,0,-17],[-39,0,31],[29,0,-9]];
@@ -267,5 +275,5 @@ export class World{
   actor.play=(name,once=false)=>{const key=Object.keys(actions).find(k=>k===name.toLowerCase())||Object.keys(actions).find(k=>k.startsWith(name.toLowerCase()))||'idle';const next=actions[key];if(!next)return;if(actor.active===next&&next.isRunning())return;actor.active?.fadeOut(.16);next.reset();next.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.fadeIn(.16).play();actor.active=next;};
   actor.play('idle');this.mixers.push(mixer);return actor;
  }
- update(dt,time){this.time=time;for(const m of this.mixers)m.update(dt);if(this.waystone){this.waystone.core.rotation.y+=dt*.38;this.waystone.core.position.y=1.2+Math.sin(time*1.6)*.06;}if(this.dust)this.dust.rotation.y=time*.006;for(const p of this.markers){p.marker.position.y=2.25+Math.sin(time*2+p.x)*.15;p.marker.rotation.y+=dt*.45;}if(this.water)this.water.material.opacity=.88;}
+ update(dt,time){this.time=time;for(const m of this.mixers)m.update(dt);if(this.waystone){this.waystone.core.rotation.y+=dt*.38;this.waystone.core.position.y=1.2+Math.sin(time*1.6)*.06;}if(this.dust)this.dust.rotation.y=time*.006;for(const p of this.markers){const glyph=p.marker?.userData?.glyph;if(glyph){glyph.position.y=.62+Math.sin(time*1.8+p.x)*.07;glyph.rotation.y+=dt*.45;}const ring=p.marker?.userData?.ring;if(ring)ring.rotation.z+=dt*.12;}if(this.water)this.water.material.opacity=.88;this.enhancedUpdate?.(dt,time);}
 }
