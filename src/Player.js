@@ -56,7 +56,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=5.5;controls.maxDistance=13;
+  controls.minDistance=7;controls.maxDistance=16;
   controls.minPolarAngle=.28;controls.maxPolarAngle=1.3;
   controls.smoothTime=.14;controls.draggingSmoothTime=.08;
   controls.azimuthRotateSpeed=.68;controls.polarRotateSpeed=.58;
@@ -65,7 +65,7 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(SPAWN.x,SPAWN.y+4.5,SPAWN.z-8,SPAWN.x,SPAWN.y+.9,SPAWN.z,false);
+  controls.setLookAt(SPAWN.x,SPAWN.y+6.2,SPAWN.z+10,SPAWN.x,SPAWN.y+1.05,SPAWN.z,false);
 
   physics.step();
   window.addEventListener('keydown',e=>{
@@ -96,8 +96,8 @@ export class Player{
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
-   this.pos.x,this.pos.y+4.5,this.pos.z-8,
-   this.pos.x,this.pos.y+.7,this.pos.z,false
+   this.pos.x,this.pos.y+6.2,this.pos.z+10,
+   this.pos.x,this.pos.y+1.05,this.pos.z,false
   );
   if(this.actor)this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
  }
