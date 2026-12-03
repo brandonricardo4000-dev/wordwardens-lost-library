@@ -121,9 +121,9 @@ export class Player{
    root.updateMatrixWorld(true);
    root.traverse(mesh=>{
     if(!mesh.isMesh||!mesh.geometry||mesh.visible===false)return;
-    // Camera collision must see the complete world, including large meshes that
-    // are intentionally excluded from player movement collision.
-    if(mesh.material)cameraMeshes.push(mesh);
+    // Camera collision is limited to the hand-authored Old Town architecture.
+    // Imported decorative meshes are not included: they pushed the follow camera
+    // backwards even when the player stood in the open plaza.
     if(!isArchitectural(mesh))return;
     if(addTriangleCollider(physics,mesh))triangleCount++;
     else if(addBoxFallback(physics,mesh))boxCount++;
@@ -144,10 +144,10 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=4.5;controls.maxDistance=10.5;
+  controls.minDistance=3.0;controls.maxDistance=7.2;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
-  controls.smoothTime=.13;controls.draggingSmoothTime=.07;
-  controls.azimuthRotateSpeed=.68;controls.polarRotateSpeed=.58;
+  controls.smoothTime=.075;controls.draggingSmoothTime=.055;
+  controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
   controls.colliderMeshes=cameraMeshes;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
@@ -156,8 +156,8 @@ export class Player{
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
 
   // Road-aligned third-person framing with the camera behind the character.
-  controls.setLookAt(SPAWN.x+1.0,SPAWN.y+4.3,SPAWN.z+6.2,
-   SPAWN.x,SPAWN.y+1.0,SPAWN.z,false);
+  controls.setLookAt(SPAWN.x+.55,SPAWN.y+3.05,SPAWN.z+4.15,
+   SPAWN.x,SPAWN.y+1.05,SPAWN.z,false);
   physics.step();
 
   window.addEventListener('keydown',e=>{
@@ -184,8 +184,8 @@ export class Player{
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
-   this.pos.x+1.0,this.pos.y+4.3,this.pos.z+6.2,
-   this.pos.x,this.pos.y+1.0,this.pos.z,false
+   this.pos.x+.55,this.pos.y+3.05,this.pos.z+4.15,
+   this.pos.x,this.pos.y+1.05,this.pos.z,false
   );
   if(this.actor)this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
  }
@@ -200,9 +200,13 @@ export class Player{
   const input=new THREE.Vector3().addScaledVector(r,ix).addScaledVector(f,iz);
   if(input.lengthSq()>1)input.normalize();
   this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight');
-  const speed=this.sprinting?6.2:3.8;
+  // Responsive acceleration and braking: the hero reaches walking/running speed
+  // quickly instead of slowly drifting into motion.
+  const speed=this.sprinting?8.4:5.1;
   const target=input.clone().multiplyScalar(speed);
-  const blend=1-Math.exp(-((this.grounded?13:4)*dt));
+  const accelerating=input.lengthSq()>.001;
+  const response=this.grounded?(accelerating?25:30):(accelerating?7:2.5);
+  const blend=1-Math.exp(-response*dt);
   this.velocity.x=THREE.MathUtils.lerp(this.velocity.x,target.x,blend);
   this.velocity.z=THREE.MathUtils.lerp(this.velocity.z,target.z,blend);
   if(this.grounded&&keys.has('Space')&&!this.jumpQueued){
@@ -226,11 +230,16 @@ export class Player{
   if(this.actor){
    this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
    if(this.moving){
-    this.actor.group.rotation.y=Math.atan2(this.velocity.x,this.velocity.z);
+    const wantedYaw=Math.atan2(this.velocity.x,this.velocity.z);
+    const yawDelta=THREE.MathUtils.euclideanModulo(
+     wantedYaw-this.actor.group.rotation.y+Math.PI,Math.PI*2
+    )-Math.PI;
+    this.actor.group.rotation.y+=yawDelta*(1-Math.exp(-18*dt));
     this.actor.play(this.sprinting?'run':'walk');
    }else this.actor.play('idle');
   }
-  this.controls.setTarget(this.pos.x,this.pos.y+.8,this.pos.z,true);
+  // Snap the camera's follow target to the hero each frame; orbit smoothing remains enabled.
+  this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
  }
  get position(){return this.pos;}
