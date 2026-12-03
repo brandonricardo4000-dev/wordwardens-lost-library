@@ -1,0 +1,140 @@
+import * as THREE from 'three';
+import {Sky} from 'three/addons/objects/Sky.js';
+import {World,LOCATIONS} from './World.js';
+import {Player} from './Player.js';
+import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
+import * as UI from './UI.js';
+const $=UI.$;
+const canvas=$('world');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.17;renderer.shadowMap.enabled=false;
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xb9c8b2,78,185);
+const camera=new THREE.PerspectiveCamera(53,innerWidth/innerHeight,.1,500);
+const hemi=new THREE.HemisphereLight(0xd8e9ef,0x52634a,1.75);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffe4bb,2.1);sun.position.set(-55,85,35);scene.add(sun);
+const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45);scene.add(fill);
+const sky=new Sky();sky.scale.setScalar(450000);scene.add(sky);const su=sky.material.uniforms;su.turbidity.value=7;su.rayleigh.value=1.9;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.82;const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(82),THREE.MathUtils.degToRad(215));su.sunPosition.value.copy(sunDir);
+const world=new World(scene,(p,id)=>{$('loadFill').style.width=(6+p*55)+'%';$('loadText').textContent=`Building ${id||'the valley'}…`;});
+let player,actors={},enemyActors=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
+const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],xp:0,hp:100,bossDefeated:false,rescued:false};
+const saveKey='wordwardens-lost-library-v7';
+try{const saved=JSON.parse(localStorage.getItem(saveKey)||'null');if(saved)Object.assign(state,saved);}catch{}
+function save(){localStorage.setItem(saveKey,JSON.stringify(state));}
+function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z);}
+function pos(x,z){return new THREE.Vector3(x,0,z);}
+function setObjective(){
+ const restored=Object.keys(state.restored).filter(k=>state.restored[k]).length;
+ if(!state.elderMet)UI.updateQuest('Find Elder Asher','Speak with the elder beside the Waystone.',restored);
+ else if(restored<4)UI.updateQuest(restored?`Return to the Waystone`:'Recover the four Echo Seals',restored?`You carry ${Object.keys(state.recovered).filter(k=>state.recovered[k]&&!state.restored[k]).length} seal fragment(s). Restore them at Old Town.`:'Explore in any order. Find the four guardians and uncover clues along the way.',restored);
+ else if(!state.bossDefeated)UI.updateQuest('Enter the Shadow Fortress','The four seals are restored. Find the Hollow King.',restored);
+ else UI.updateQuest('Find Mira','The Hollow King has fallen. Free Mira from the fortress.',restored);
+ $('areaName').textContent=currentArea().name;$('areaTag').textContent=currentArea().name;
+}
+function currentArea(){const p=player?.position||pos(0,0);let best=LOCATIONS[0];for(const a of LOCATIONS){if(dist(p,a)<dist(p,best))best=a;}return best;}
+function updateMap(){
+ for(const id of ['miniMap','worldMap']){const c=$(id),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#1b3435';ctx.fillRect(0,0,w,h);
+  const sx=w/190,sz=h/160,px=x=>(x+95)*sx,pz=z=>(z+80)*sz;
+  const areas=[['OLD TOWN',0,4,'#9a8159',20,20],['WHISPERING GROVE',-53,-30,'#34583e',16,16],['SCRIPTORIUM',-53,36,'#5b655b',10,10],['WINDMILL FIELDS',-34,-5,'#77704c',12,10],['OLD MINE',28,-23,'#62534a',8,8],['SHADOW FORTRESS',54,-8,'#4d4b56',11,11]];
+  areas.forEach(([name,x,z,col,rx,rz])=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(px(x),pz(z),rx*sx,rz*sz,0,0,Math.PI*2);ctx.fill();if(id==='worldMap'){ctx.fillStyle='#f2e7cf';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.fillText(name,px(x),pz(z));}});
+  ctx.strokeStyle='#c4a678';ctx.lineWidth=id==='miniMap'?5:9;ctx.lineCap='round';ctx.beginPath();[[-9,8],[-15,8],[-21,3],[-25,-7],[-34,-17],[-42,-24],[-53,-30]].forEach((p,i)=>i?ctx.lineTo(px(p[0]),pz(p[1])):ctx.moveTo(px(p[0]),pz(p[1])));ctx.moveTo(px(0),pz(4));[[-7,14],[-16,22],[-26,28],[-39,33],[-51,36]].forEach(p=>ctx.lineTo(px(p[0]),pz(p[1])));ctx.moveTo(px(0),pz(4));[[14,8],[22,3],[29,-2],[39,-6],[48,-8]].forEach(p=>ctx.lineTo(px(p[0]),pz(p[1])));ctx.moveTo(px(0),pz(4));[[7,-5],[15,-10],[21,-18],[28,-23]].forEach(p=>ctx.lineTo(px(p[0]),pz(p[1])));ctx.stroke();
+  GUARDIANS.forEach(g=>{ctx.fillStyle=state.restored[g.id]?'#84c79a':'#d77c73';ctx.beginPath();ctx.arc(px(g.x),pz(g.z),id==='miniMap'?5:8,0,Math.PI*2);ctx.fill();});
+  world.markers.forEach(m=>{if(!state.clues.includes(m.id)){ctx.fillStyle='#73c8c1';ctx.beginPath();ctx.arc(px(m.x),pz(m.z),id==='miniMap'?3:6,0,Math.PI*2);ctx.fill();}});
+  if(player){ctx.fillStyle='#f1ce80';ctx.strokeStyle='#1c292a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(player.position.x),pz(player.position.z),id==='miniMap'?6:9,0,Math.PI*2);ctx.fill();ctx.stroke();}
+  if(waypoint){ctx.strokeStyle='#f5df9c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(waypoint.x),pz(waypoint.z),id==='miniMap'?8:13,0,Math.PI*2);ctx.stroke();}
+ }
+}
+function showInteraction(label){$('interactionText').textContent=label;$('interaction').classList.remove('hidden');}
+function hideInteraction(){$('interaction').classList.add('hidden');}
+function nearestTarget(){
+ const p=player.position,candidates=[];
+ if(!state.elderMet)candidates.push({id:'elder',label:'Speak with Elder Asher',x:-1,z:9,d:dist(p,{x:-1,z:9})});
+ const pending=Object.keys(state.recovered).filter(k=>state.recovered[k]&&!state.restored[k]);
+ if(pending.length)candidates.push({id:'waystone',label:'Restore the Echo Seals',x:-4.5,z:3.5,d:dist(p,{x:-4.5,z:3.5})});
+ for(const g of GUARDIANS){if(!state.recovered[g.id])candidates.push({id:g.id,label:`Face ${g.name}`,x:g.x,z:g.z,d:dist(p,g)});}
+ for(const q of world.markers){if(!state.clues.includes(q.id))candidates.push({id:q.id,label:`Examine ${q.name}`,x:q.x,z:q.z,d:dist(p,q)});}
+ if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
+ if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
+ candidates.sort((a,b)=>a.d-b.d);return candidates[0]?.d<4.2?candidates[0]:null;
+}
+function dialogueOpen(name,text,role){UI.dialogue(name,text,role);paused=true;modalOpen=true;}
+function openPuzzle(data,onSolved){
+ paused=true;modalOpen=true;
+ UI.renderPuzzle(data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
+}
+let pendingSolved=null;
+function restoreSeals(){
+ let count=0;GUARDIANS.forEach((g,i)=>{if(state.recovered[g.id]&&!state.restored[g.id]){state.restored[g.id]=true;count++;const s=world.waystone.shards[i];s.material.opacity=.96;s.material.emissiveIntensity=1.2;s.scale.setScalar(1.35);}});
+ if(count){state.xp+=count*30;save();UI.toast(`${count} Echo Seal${count>1?'s':''} restored. Old Town remembers its light.`);world.waystone.core.material.emissiveIntensity=.85;hemi.intensity=2.1;sun.intensity=2.35;setObjective();updateMap();}
+ else UI.toast('The Waystone is waiting for the four fragments. Explore the valley.');
+}
+function interact(id){
+ if(id==='elder'){state.elderMet=true;save();dialogueOpen('ELDER ASHER','The Hollow King has taken Mira and scattered four Echo Seals. Each guardian protects a lie: fear, deceit, pride and despair. You may face them in any order. Search the valley for clues, test every answer against Scripture, then bring each seal back here. The Waystone will open the fortress when all four truths are restored.','KEEPER OF OLD TOWN');setObjective();return;}
+ if(id==='waystone'){restoreSeals();return;}
+ const g=GUARDIANS.find(x=>x.id===id);
+ if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}openPuzzle(g,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('attack',true);setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
+ const clue=world.markers.find(x=>x.id===id);
+ if(clue){state.clues.push(id);save();dialogueOpen(clue.title,clue.text,'FIELD DISCOVERY');updateMap();return;}
+ if(id==='boss'){if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}openPuzzle(FINAL_TRIAL,()=>{state.bossDefeated=true;state.xp+=120;state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});if(bossActor)bossActor.play('death',true);setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);save();setObjective();});return;}
+ if(id==='mira'){state.rescued=true;save();UI.hide('dialogueScreen');UI.show('endingScreen');paused=true;modalOpen=true;return;}
+}
+
+function updateVitals(){UI.updateVitals(state.hp,state.xp);}
+function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
+let lastArea='town',targetTimer=0,mapTimer=0;
+function frame(now){
+ requestAnimationFrame(frame);const dt=Math.min(.04,(now-last)/1000||.016);last=now;clock+=dt;
+ if(!paused&&player){player.update(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
+ world.update(dt,clock);
+ if(started){mapTimer-=dt;if(mapTimer<=0){mapTimer=.35;updateMap();}}
+ renderer.render(scene,camera);
+}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));}
+window.addEventListener('resize',resize);
+async function init(){
+ try{
+  $('loadText').textContent='Opening the valley…';await world.load();
+  $('loadFill').style.width='60%';
+  $('loadText').textContent='Calling the guardians…';
+  const [heroG,elderG,miraG,fearG,deceitG,prideG,despairG]=await Promise.all(['hero','elder','mira','fear','deceit','pride','despair'].map(k=>world.loadCharacter(k)));
+  $('loadFill').style.width='82%';
+  elderActor=world.spawnCharacter(elderG);elderActor.group.position.set(-1,0,9);elderActor.group.rotation.y=Math.PI;
+  miraActor=world.spawnCharacter(miraG);miraActor.group.position.set(63,0,-8);miraActor.group.visible=state.bossDefeated&&!state.rescued;
+  player=await Player.create(scene,camera,renderer);const hero=world.spawnCharacter(heroG);player.setActor(hero);
+  const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
+  for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;actors[g.id]=actor;enemyActors.push(actor);}
+  bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
+  if(state.bossDefeated&&!state.rescued)miraActor.group.visible=true;
+  GUARDIANS.forEach((g,i)=>{if(state.restored[g.id]){world.waystone.shards[i].material.opacity=.96;world.waystone.shards[i].material.emissiveIntensity=1.2;}});
+  if(Object.keys(state.restored).filter(k=>state.restored[k]).length){hemi.intensity=2.05;sun.intensity=2.3;}
+  updateVitals();setObjective();updateMap();
+  $('loadFill').style.width='100%';$('loadText').textContent='The valley is ready.';setTimeout(()=>{$('loading').classList.add('done');},500);
+ }catch(e){console.error(e);$('loadText').textContent='The world could not load. Refresh to try again.';$('assetStatus').textContent='Asset loading failed: '+e.message;}
+}
+$('play').onclick=()=>{started=true;paused=false;modalOpen=false;UI.hide('start');UI.show('hud');if(!state.elderMet){UI.toast('Find Elder Asher beside the glowing Waystone.');}else UI.toast('Your journey continues. Follow the paths and restore the Echo Seals.');};
+$('pauseBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('pauseScreen');};
+$('resume').onclick=()=>{UI.hide('pauseScreen');paused=false;modalOpen=false;};
+$('mapBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('mapScreen');updateMap();};
+function openCodex(){const text=state.codex.length?state.codex.map((v,i)=>`${i+1}. ${v.ref}\n“${v.verse}”\n${v.lesson}`).join('\n\n'):'Your Scripture Codex is empty. Recover an Echo Seal to add the verse and its meaning.';UI.dialogue('SCRIPTURE CODEX',text,'VERSES YOU HAVE RESTORED');paused=true;modalOpen=true;}
+function openJournal(){const clues=world.markers.filter(m=>state.clues.includes(m.id)).map(m=>'• '+m.title).join('\n');const recovered=GUARDIANS.filter(g=>state.recovered[g.id]).map(g=>'• '+g.lie+' — '+g.name).join('\n');UI.dialogue('FIELD JOURNAL',`THE MISSION\nRescue Mira and restore the four Echo Seals.\n\nSEALS RECOVERED\n${recovered||'None yet'}\n\nDISCOVERIES\n${clues||'No clues discovered yet'}\n\nReturn recovered fragments to the Waystone in Old Town.`, 'YOUR NOTES FROM THE VALLEY');paused=true;modalOpen=true;}
+$('codexBtn').onclick=openCodex;
+$('journalBtn').onclick=openJournal;
+$('dialogueContinue').onclick=()=>{UI.hide('dialogueScreen');paused=false;modalOpen=false;};
+$('revealContinue').onclick=()=>{UI.hide('revelationScreen');if(pendingSolved){const fn=pendingSolved;pendingSolved=null;fn();}paused=false;modalOpen=false;updateVitals();setObjective();};
+$('puzzleClose').onclick=()=>{UI.hide('puzzleScreen');paused=false;modalOpen=false;};
+$('resume').onclick=()=>{UI.hide('pauseScreen');paused=false;modalOpen=false;};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{UI.hide(b.dataset.close);paused=false;modalOpen=false;});
+$('replay').onclick=()=>{localStorage.removeItem(saveKey);location.reload();};
+$('pauseBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('pauseScreen');};
+$('worldMap').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,z=(e.clientY-r.top)/r.height;waypoint={x:x*190-95,z:z*160-80};if(world.waypoint)scene.remove(world.waypoint);world.waypoint=world.marker(waypoint.x,waypoint.z,0xf0d18a);UI.toast('Waypoint set. Follow the golden marker.');updateMap();});
+window.addEventListener('keydown',e=>{
+ if(e.code==='KeyE'&&!paused&&started&&currentTarget){interact(currentTarget.id);}
+ if(e.code==='KeyC'&&started&&!e.repeat&&modalOpen===false)openCodex();
+ if(e.code==='KeyJ'&&started&&!e.repeat&&modalOpen===false)openJournal();
+ if(e.code==='KeyM'&&started&&!e.repeat){if($('mapScreen').classList.contains('hidden'))$('mapBtn').click();else{UI.hide('mapScreen');paused=false;modalOpen=false;}}
+ if(e.code==='Escape'&&started&&!modalOpen){$('pauseBtn').click();}
+});
+function syncRestoreGate(){const count=GUARDIANS.filter(g=>state.restored[g.id]).length;if(count===4&&!state.bossDefeated&&bossActor)bossActor.group.visible=true;}
+const oldRestore=restoreSeals;
+// wrap restore so the final guardian appears once every truth has returned
+restoreSeals=function(){oldRestore();syncRestoreGate();};
+frame(performance.now());init();
