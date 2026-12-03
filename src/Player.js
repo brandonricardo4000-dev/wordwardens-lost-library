@@ -17,6 +17,7 @@ function meshLabel(mesh){
 }
 function solidCandidate(mesh){
  if(!mesh?.isMesh||!mesh.geometry||mesh.isSkinnedMesh||mesh.visible===false)return false;
+ if(mesh.userData?.nonSolid)return false;
  const label=meshLabel(mesh);
  if(NON_SOLID.test(label))return false;
  const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
