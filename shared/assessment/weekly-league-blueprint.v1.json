@@ -1,0 +1,90 @@
+{
+  "blueprintId": "weekly-league-v1",
+  "version": 1,
+  "status": "draft-for-pilot",
+  "attemptPolicy": {
+    "rankedAttemptsPerLearner": 1,
+    "replayAwardsPoints": false,
+    "practiceAwardsLeaguePoints": false,
+    "technicalFailureReplacementRequiresReview": true
+  },
+  "taskCount": 8,
+  "maximumPoints": 50,
+  "speedBonus": 0,
+  "selection": {
+    "serverGenerated": true,
+    "noExactRepeatPerLearnerPerSeason": true,
+    "randomizeTaskOrder": true,
+    "randomizeChoiceOrderWhenValid": true,
+    "retainBlueprintAndItemVersions": true
+  },
+  "slots": [
+    {
+      "slot": 1,
+      "skill": "navigation",
+      "difficulty": "foundational",
+      "count": 1,
+      "points": 4
+    },
+    {
+      "slot": 2,
+      "skill": "recall",
+      "difficulty": "foundational",
+      "count": 1,
+      "points": 4
+    },
+    {
+      "slot": 3,
+      "skill": "comprehension",
+      "difficulty": "intermediate",
+      "count": 1,
+      "points": 6
+    },
+    {
+      "slot": 4,
+      "skill": "comprehension",
+      "difficulty": "intermediate",
+      "count": 1,
+      "points": 6
+    },
+    {
+      "slot": 5,
+      "skill": "context",
+      "difficulty": "intermediate",
+      "count": 1,
+      "points": 7
+    },
+    {
+      "slot": 6,
+      "skill": "evidence",
+      "difficulty": "advanced",
+      "count": 1,
+      "points": 7
+    },
+    {
+      "slot": 7,
+      "skill": "application",
+      "difficulty": "advanced",
+      "count": 1,
+      "points": 8
+    },
+    {
+      "slot": 8,
+      "skill": "integrated",
+      "difficulty": "advanced",
+      "count": 1,
+      "points": 8
+    }
+  ],
+  "scoring": {
+    "method": "server-side-rubric",
+    "maxPoints": 50,
+    "timeBonus": false,
+    "answersVisibleBeforeWindowCloses": false
+  },
+  "review": {
+    "requiresContentApproval": true,
+    "requiresAgeDivisionReview": true,
+    "requiresDifficultyCalibration": true
+  }
+}
