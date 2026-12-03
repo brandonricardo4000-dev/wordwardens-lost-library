@@ -5,6 +5,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 CameraControls.install({THREE});
 const keys=new Set();
 const SPAWN={x:-9,y:1.02,z:8};
+// Rapier's capsule is specified by its half-segment plus spherical radius.
+// World.spawnCharacter normalizes each visual model so its feet sit at group y=0.
+// Keep the visual feet on the capsule bottom rather than using a guessed offset.
+const PLAYER_CAPSULE={halfHeight:.52,radius:.34};
+const PLAYER_CAPSULE_HALF_EXTENT=PLAYER_CAPSULE.halfHeight+PLAYER_CAPSULE.radius;
+const CHARACTER_CONTROLLER_OFFSET=.035;
 
 // Only genuinely non-solid visual effects are excluded. Furniture, containers,
 // stalls, trunks, rocks, props and buildings must all stop the player.
@@ -159,6 +165,7 @@ export class Player{
   await RAPIER.init();
   const physics=new RAPIER.World({x:0,y:-25,z:0});
   physics.timestep=1/60;
+  const spawn={...SPAWN};
 
   const staticBody=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   // Match Rapier's ground to the deformed Three.js terrain. A single flat floor
@@ -167,6 +174,9 @@ export class Player{
   if(world?.terrainMesh){
    world.terrainMesh.updateWorldMatrix(true,false);
    terrainColliderReady=addTriangleCollider(physics,staticBody,world.terrainMesh);
+   const ray=new THREE.Raycaster(new THREE.Vector3(spawn.x,50,spawn.z),new THREE.Vector3(0,-1,0));
+   const ground=ray.intersectObject(world.terrainMesh,false)[0];
+   if(ground)spawn.y=ground.point.y+PLAYER_CAPSULE_HALF_EXTENT+CHARACTER_CONTROLLER_OFFSET;
   }
   // Keep a broad fallback floor only if the authored terrain mesh cannot be collided.
   if(!terrainColliderReady){
@@ -227,10 +237,10 @@ export class Player{
   console.info('[Wordwardens collision audit]',{...stats,terrainColliderReady});
 
   const body=physics.createRigidBody(
-   RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.x,SPAWN.y,SPAWN.z)
+   RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x,spawn.y,spawn.z)
   );
-  const collider=physics.createCollider(RAPIER.ColliderDesc.capsule(.52,.34).setFriction(.1),body);
-  const controller=physics.createCharacterController(.035);
+  const collider=physics.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_CAPSULE.halfHeight,PLAYER_CAPSULE.radius).setFriction(.1),body);
+  const controller=physics.createCharacterController(CHARACTER_CONTROLLER_OFFSET);
   controller.setSlideEnabled(true);
   controller.enableAutostep(.3,.2,true);
   controller.setMaxSlopeClimbAngle(Math.PI/4);
@@ -249,8 +259,8 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(SPAWN.x+1.0,SPAWN.y+2.75,SPAWN.z+4.55,
-   SPAWN.x,SPAWN.y+1.12,SPAWN.z,false);
+  controls.setLookAt(spawn.x+1.0,spawn.y+2.75,spawn.z+4.55,
+   spawn.x,spawn.y+1.12,spawn.z,false);
   physics.step();
 
   window.addEventListener('keydown',e=>{
@@ -260,17 +270,49 @@ export class Player{
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>keys.clear());
   installTouchControls();
-  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,spawn:{...SPAWN}});
+  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,terrainMesh:world?.terrainMesh,spawn});
  }
  constructor(o){
   Object.assign(this,o);
   this.actor=null;this.pos=new THREE.Vector3(this.spawn.x,this.spawn.y,this.spawn.z);
+  this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
+  if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
   this.grounded=false;this.moving=false;this.sprinting=false;this.resetQueued=false;
  }
+ installDiagnostics(){
+  this.debugOverlay=document.createElement('pre');
+  this.debugOverlay.id='ww-player-diagnostics';
+  this.debugOverlay.style.cssText='position:fixed;left:12px;top:12px;z-index:10000;margin:0;padding:10px 12px;max-width:360px;background:rgba(8,18,20,.88);border:1px solid rgba(128,214,190,.55);border-radius:8px;color:#e5f4ec;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;pointer-events:none;';
+  this.debugOverlay.textContent='PLAYER DIAGNOSTICS\\nWaiting for physics…';
+  document.body.appendChild(this.debugOverlay);
+  this.debugCapsule=new THREE.Mesh(new THREE.CapsuleGeometry(PLAYER_CAPSULE.radius,PLAYER_CAPSULE.halfHeight*2,8,12),new THREE.MeshBasicMaterial({color:0x70f0b0,wireframe:true,transparent:true,opacity:.55,depthWrite:false}));
+  this.debugCapsule.name='WW_DEBUG_PLAYER_CAPSULE';this.scene.add(this.debugCapsule);
+  this.debugGroundMarker=new THREE.Mesh(new THREE.SphereGeometry(.085,10,8),new THREE.MeshBasicMaterial({color:0xff5d57,depthWrite:false}));
+  this.debugGroundMarker.name='WW_DEBUG_GROUND_CONTACT';this.scene.add(this.debugGroundMarker);
+  this.debugRaycaster=new THREE.Raycaster();this.debugRayOrigin=new THREE.Vector3();this.debugRayDown=new THREE.Vector3(0,-1,0);
+ }
+ updateDiagnostics(){
+  if(!this.debugOverlay)return;
+  const actual=this.collider.translation();
+  this.debugCapsule.position.set(actual.x,actual.y,actual.z);
+  this.debugRayOrigin.set(this.pos.x,this.pos.y+12,this.pos.z);
+  this.debugRaycaster.set(this.debugRayOrigin,this.debugRayDown);
+  const hit=this.terrainMesh?this.debugRaycaster.intersectObject(this.terrainMesh,false)[0]:null;
+  const groundY=hit?.point.y??NaN,feetY=this.actor?.group.position.y??this.pos.y-PLAYER_CAPSULE_HALF_EXTENT;
+  if(hit)this.debugGroundMarker.position.set(this.pos.x,groundY+.015,this.pos.z);
+  this.debugGroundMarker.visible=!!hit;
+  const f=n=>Number.isFinite(n)?n.toFixed(3):'n/a';
+  this.debugOverlay.textContent=['WORDWARDENS PLAYER DIAGNOSTICS','Grounded: '+this.grounded,'Collider centre: '+f(actual.x)+', '+f(actual.y)+', '+f(actual.z),'Capsule bottom: '+f(actual.y-PLAYER_CAPSULE_HALF_EXTENT),'Visual feet baseline: '+f(feetY),'Terrain height: '+f(groundY),'Feet above terrain: '+f(feetY-groundY),'Vertical speed: '+f(this.ySpeed)].join('\\n');
+ }
+ syncActorToPlayer(){
+  if(!this.actor)return;
+  // The normalized visual model's feet are at its group origin.
+  this.actor.group.position.set(this.pos.x,this.pos.y-PLAYER_CAPSULE_HALF_EXTENT,this.pos.z);
+ }
  setActor(actor){
   this.actor=actor;
-  actor.group.position.set(this.spawn.x,this.spawn.y-1,this.spawn.z);
+  this.syncActorToPlayer();
  }
  resetPosition(){
   this.pos.set(this.spawn.x,this.spawn.y,this.spawn.z);
@@ -281,7 +323,7 @@ export class Player{
    this.pos.x+1.0,this.pos.y+2.75,this.pos.z+4.55,
    this.pos.x,this.pos.y+1.12,this.pos.z,false
   );
-  if(this.actor)this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
+  this.syncActorToPlayer();
  }
  update(dt){
   if(keys.has('KeyR')&&!this.resetQueued){this.resetQueued=true;this.resetPosition();}
@@ -322,7 +364,7 @@ export class Player{
 
   this.moving=input.lengthSq()>.01;
   if(this.actor){
-   this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
+   this.syncActorToPlayer();
    if(this.moving){
     const wantedYaw=Math.atan2(this.velocity.x,this.velocity.z);
     const yawDelta=THREE.MathUtils.euclideanModulo(
@@ -334,7 +376,8 @@ export class Player{
   }
   this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
+  this.updateDiagnostics();
  }
  get position(){return this.pos;}
- dispose(){this.controls.dispose();this.physics.free();}
+ dispose(){this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
 }
