@@ -90,7 +90,8 @@ export class World{
    glass:new THREE.MeshStandardMaterial({color:0x85afbd,roughness:.3,metalness:.12,emissive:0x1b333a,emissiveIntensity:.12}),
    dark:new THREE.MeshStandardMaterial({color:0x29383b,roughness:.8}),
    door:new THREE.MeshStandardMaterial({color:0x674330,roughness:.78}),
-   gold:new THREE.MeshStandardMaterial({color:0xd5ae61,metalness:.42,roughness:.38})
+   gold:new THREE.MeshStandardMaterial({color:0xd5ae61,metalness:.42,roughness:.38}),
+   cream:new THREE.MeshStandardMaterial({color:0xe8d9bd,roughness:.92})
   };
   const add=(parent,geometry,material,x,y,z,cast=true)=>{
    const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);
@@ -124,16 +125,16 @@ export class World{
    add(g,new THREE.BoxGeometry(8.65,.38,8.65),mats.stone,0,.19,0);
    add(g,new THREE.BoxGeometry(7.85,.16,7.85),mats.paving,0,.42,0,false);
    const toWorld=(lx,lz)=>({x:x+Math.cos(rotation)*lx+Math.sin(rotation)*lz,z:z-Math.sin(rotation)*lx+Math.cos(rotation)*lz});
-   const wallVolume=(lx,lz,hx,hy,hz)=>{
+   const wallVolume=(lx,lz,hx,hy,hz,cy=2.68)=>{
     const p=toWorld(lx,lz);
-    this.collisionVolumes.push({x:p.x,y:2.68,z:p.z,hx,hy,hz,rotationY:rotation});
+    this.collisionVolumes.push({x:p.x,y:cy,z:p.z,hx,hy,hz,rotationY:rotation});
    };
    wallVolume(0,-4.04,4.12,2.68,.2);
    wallVolume(-4.04,0,.2,2.68,4.1);
    wallVolume(4.04,0,.2,2.68,4.1);
    wallVolume(-2.6,4.04,1.5,2.68,.2);
    wallVolume(2.6,4.04,1.5,2.68,.2);
-   wallVolume(0,4.04,1.12,1.28,.2);
+   wallVolume(0,4.04,1.12,1.275,.2,4.08);
    // Gables on both ends.
    for(const front of [-1,1]){
     const zz=front*4.13;
