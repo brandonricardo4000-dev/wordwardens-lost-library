@@ -159,9 +159,20 @@ export class Player{
   const physics=new RAPIER.World({x:0,y:-25,z:0});
   physics.timestep=1/60;
 
-  const floor=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.52,0));
-  physics.createCollider(RAPIER.ColliderDesc.cuboid(110,.52,100).setFriction(.9),floor);
   const staticBody=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  // Match Rapier's ground to the deformed Three.js terrain. A single flat floor
+  // lets the player float above hillside geometry or move through raised ground.
+  let terrainColliderReady=false;
+  if(world?.terrainMesh){
+   world.terrainMesh.updateWorldMatrix(true,false);
+   terrainColliderReady=addTriangleCollider(physics,staticBody,world.terrainMesh);
+  }
+  // Keep a broad fallback floor only if the authored terrain mesh cannot be collided.
+  if(!terrainColliderReady){
+   const floor=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.52,0));
+   physics.createCollider(RAPIER.ColliderDesc.cuboid(110,.52,100).setFriction(.9),floor);
+   console.warn('[Wordwardens] Terrain mesh collider unavailable; using the fallback floor.');
+  }
 
   // Authored building footprints handle the four main houses and the gate.
   for(const volume of world?.collisionVolumes||[]){
@@ -212,7 +223,7 @@ export class Player{
    root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
   }
 
-  console.info('[Wordwardens collision audit]',stats);
+  console.info('[Wordwardens collision audit]',{...stats,terrainColliderReady});
 
   const body=physics.createRigidBody(
    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.x,SPAWN.y,SPAWN.z)
