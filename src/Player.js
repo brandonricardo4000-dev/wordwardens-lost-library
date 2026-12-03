@@ -4,76 +4,55 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 CameraControls.install({THREE});
 const keys=new Set();
-const SPAWN={x:-9,y:1.02,z:14};
+const SPAWN={x:0,y:1.02,z:14};
 const FOLIAGE=/leaf|leaves|foliage|grass|flower|fern|bush|canopy|plant|ivy|vine/i;
 
 function meshLabel(mesh){
  const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
  return [mesh.name,...materials.map(m=>m?.name||'')].join(' ').toLowerCase();
 }
-function isFoliage(mesh){return FOLIAGE.test(meshLabel(mesh));}
+function addMeshCollider(physics,mesh){
+ if(!mesh?.isMesh||!mesh.geometry||mesh.isSkinnedMesh||mesh.visible===false)return false;
+ const label=meshLabel(mesh);
+ if(FOLIAGE.test(label))return false;
 
-function addEnvironmentCollider(physics,staticBody,mesh,{force=false}={}){
- if(!mesh?.isMesh||!mesh.geometry||isFoliage(mesh)||mesh.visible===false)return false;
- const geometry=mesh.geometry,position=geometry.attributes.position;
- if(!position||position.count<3)return false;
+ const geometry=mesh.geometry;
+ if(!geometry.boundingBox)geometry.computeBoundingBox();
+ const local=geometry.boundingBox;
+ if(!local||local.isEmpty())return false;
+
  mesh.updateWorldMatrix(true,false);
- const bounds=new THREE.Box3().setFromObject(mesh),size=new THREE.Vector3(),center=new THREE.Vector3();
- bounds.getSize(size);bounds.getCenter(center);
- if(!force){
-  if(size.y<.28)return false;
-  if(size.y>22)return false;
-  if(size.x>55&&size.z>55)return false;
-  if((size.x>34||size.z>34)&&size.y<.8)return false;
- }
- const index=geometry.index?.array;
- const vertexCount=position.count;
- const triangleCount=index?Math.floor(index.length/3):Math.floor(vertexCount/3);
- if(triangleCount<1)return false;
+ const localCenter=local.getCenter(new THREE.Vector3());
+ const localSize=local.getSize(new THREE.Vector3());
+ const worldPosition=new THREE.Vector3();
+ const worldQuaternion=new THREE.Quaternion();
+ const worldScale=new THREE.Vector3();
+ mesh.getWorldPosition(worldPosition);
+ mesh.getWorldQuaternion(worldQuaternion);
+ mesh.getWorldScale(worldScale);
+
+ const center=localCenter.multiply(worldScale).applyQuaternion(worldQuaternion).add(worldPosition);
+ const half=new THREE.Vector3(
+  Math.abs(localSize.x*worldScale.x)*.5,
+  Math.abs(localSize.y*worldScale.y)*.5,
+  Math.abs(localSize.z*worldScale.z)*.5
+ );
+ // Ignore terrain-like surfaces and enormous scene shells, not individual walls, props or trunks.
+ if(half.y<.07)return false;
+ if(half.x>35||half.y>24||half.z>35)return false;
+ // A minimum thickness prevents paper-thin architectural meshes from being walk-through.
+ half.set(Math.max(.09,half.x),Math.max(.09,half.y),Math.max(.09,half.z));
 
  try{
-  // Bake each mesh's complete world transform into the static Rapier mesh.
-  const vertices=new Float32Array(vertexCount*3);
-  const e=mesh.matrixWorld.elements;
-  for(let i=0;i<vertexCount;i++){
-   const x=position.getX(i),y=position.getY(i),z=position.getZ(i),o=i*3;
-   vertices[o]=e[0]*x+e[4]*y+e[8]*z+e[12];
-   vertices[o+1]=e[1]*x+e[5]*y+e[9]*z+e[13];
-   vertices[o+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
-  }
-
-  // Very dense meshes use a conservative box rather than an expensive triangle collider.
-  if(vertexCount>52000||triangleCount>42000){
-   if(!force&&(size.x>25||size.z>25))return false;
-   const desc=RAPIER.ColliderDesc.cuboid(
-    Math.max(.08,size.x/2),Math.max(.08,size.y/2),Math.max(.08,size.z/2)
-   ).setTranslation(center.x,center.y,center.z).setFriction(.9);
-   physics.createCollider(desc,staticBody);
-   return true;
-  }
-
-  let indices;
-  if(index)indices=Uint32Array.from(index.slice(0,triangleCount*3));
-  else{
-   indices=new Uint32Array(triangleCount*3);
-   for(let i=0;i<indices.length;i++)indices[i]=i;
-  }
-  const desc=RAPIER.ColliderDesc.trimesh(vertices,indices).setFriction(.9);
-  physics.createCollider(desc,staticBody);
+  const desc=RAPIER.ColliderDesc.cuboid(half.x,half.y,half.z)
+   .setTranslation(center.x,center.y,center.z)
+   .setRotation({x:worldQuaternion.x,y:worldQuaternion.y,z:worldQuaternion.z,w:worldQuaternion.w})
+   .setFriction(.85);
+  physics.createCollider(desc);
   return true;
  }catch(error){
-  // Degenerate or unusually authored meshes still get a simple blocking volume.
-  if(!force&&(size.x>25||size.z>25||size.y<.28))return false;
-  try{
-   const desc=RAPIER.ColliderDesc.cuboid(
-    Math.max(.08,size.x/2),Math.max(.08,size.y/2),Math.max(.08,size.z/2)
-   ).setTranslation(center.x,center.y,center.z).setFriction(.9);
-   physics.createCollider(desc,staticBody);
-   return true;
-  }catch(fallbackError){
-   console.warn('Skipped an invalid world collider:',mesh.name||'unnamed mesh',error);
-   return false;
-  }
+  console.warn('Could not create solid collider for',mesh.name||label,error);
+  return false;
  }
 }
 
@@ -83,41 +62,41 @@ export class Player{
   const physics=new RAPIER.World({x:0,y:-25,z:0});
   physics.timestep=1/60;
 
-  // A base floor prevents falling through gaps; the authored terrain mesh supplies the real slopes.
-  const floor=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.52,0));
-  physics.createCollider(RAPIER.ColliderDesc.cuboid(110,.52,100).setFriction(.9),floor);
-  const staticBody=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  let colliderCount=0;
-  if(world?.terrainMesh&&addEnvironmentCollider(physics,staticBody,world.terrainMesh,{force:true}))colliderCount++;
+  // Stable floor beneath the authored valley.
+  const floor=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.58,0));
+  physics.createCollider(RAPIER.ColliderDesc.cuboid(112,.58,102).setFriction(.9),floor);
 
   const cameraMeshes=[];
+  let colliderCount=0;
   for(const gltf of Object.values(world?.gltf||{})){
    const root=gltf?.scene;
    if(!root)continue;
    root.updateMatrixWorld(true);
    root.traverse(mesh=>{
-    if(!mesh.isMesh||!mesh.geometry||isFoliage(mesh)||mesh.visible===false)return;
-    const b=new THREE.Box3().setFromObject(mesh),s=b.getSize(new THREE.Vector3());
-    if(s.y<.35||s.y>24||(s.x>65&&s.z>65))return;
-    cameraMeshes.push(mesh);
-    if(addEnvironmentCollider(physics,staticBody,mesh))colliderCount++;
+    if(!mesh.isMesh||!mesh.geometry||mesh.visible===false)return;
+    const label=meshLabel(mesh);
+    // Keep foliage in the camera obstruction list so the camera does not sit inside a tree.
+    const box=new THREE.Box3().setFromObject(mesh);
+    const size=box.getSize(new THREE.Vector3());
+    if(size.y>.25&&size.x<75&&size.y<30&&size.z<75)cameraMeshes.push(mesh);
+    if(addMeshCollider(physics,mesh))colliderCount++;
    });
   }
-  console.info('Wordwardens world collision meshes:',colliderCount);
- 
+  console.info('[Wordwardens physics] solid environment colliders:',colliderCount);
+
   const body=physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.x,SPAWN.y,SPAWN.z));
-  const collider=physics.createCollider(RAPIER.ColliderDesc.capsule(.57,.34).setFriction(.15),body);
-  const controller=physics.createCharacterController(.045);
+  const collider=physics.createCollider(RAPIER.ColliderDesc.capsule(.62,.38).setFriction(.1),body);
+  const controller=physics.createCharacterController(.035);
   controller.setSlideEnabled(true);
-  controller.enableAutostep(.32,.24,true);
+  controller.enableAutostep(.28,.2,true);
   controller.setMaxSlopeClimbAngle(Math.PI/4);
   controller.setMinSlopeSlideAngle(Math.PI/2.8);
-  controller.enableSnapToGround(.42);
+  controller.enableSnapToGround(.45);
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=5.2;controls.maxDistance=13.5;
-  controls.minPolarAngle=.28;controls.maxPolarAngle=1.28;
+  controls.minDistance=6;controls.maxDistance=14;
+  controls.minPolarAngle=.3;controls.maxPolarAngle=1.24;
   controls.smoothTime=.14;controls.draggingSmoothTime=.07;
   controls.azimuthRotateSpeed=.72;controls.polarRotateSpeed=.62;
   controls.colliderMeshes=cameraMeshes;
@@ -126,7 +105,10 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(SPAWN.x,5.25,SPAWN.z-7,SPAWN.x,SPAWN.y+.65,SPAWN.z,false);
+  controls.setLookAt(SPAWN.x,5.4,SPAWN.z-8,SPAWN.x,SPAWN.y+.72,SPAWN.z,false);
+
+  // Prime Rapier's broad-phase/query structures before the first player movement.
+  physics.step();
 
   window.addEventListener('keydown',e=>{keys.add(e.code);if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
   window.addEventListener('keyup',e=>keys.delete(e.code));
@@ -147,25 +129,31 @@ export class Player{
   const iz=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
   const input=new THREE.Vector3().addScaledVector(r,ix).addScaledVector(f,iz);
   if(input.lengthSq()>1)input.normalize();
+
   this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight');
-  const speed=this.sprinting?6.4:3.8;
+  const speed=this.sprinting?6.2:3.6;
   const target=input.clone().multiplyScalar(speed);
   const blend=1-Math.exp(-((this.grounded?13:4)*dt));
   this.velocity.x=THREE.MathUtils.lerp(this.velocity.x,target.x,blend);
   this.velocity.z=THREE.MathUtils.lerp(this.velocity.z,target.z,blend);
-  if(this.grounded&&keys.has('Space')&&!this.jumpQueued){this.ySpeed=7.8;this.grounded=false;this.jumpQueued=true;}
+
+  if(this.grounded&&keys.has('Space')&&!this.jumpQueued){this.ySpeed=7.6;this.grounded=false;this.jumpQueued=true;}
   if(!keys.has('Space'))this.jumpQueued=false;
-  this.ySpeed-=25*dt;
-  const move={x:this.velocity.x*dt,y:this.ySpeed*dt,z:this.velocity.z*dt};
-  this.controller.computeColliderMovement(this.collider,move);
+  this.ySpeed=Math.max(this.ySpeed-25*dt,-18);
+
+  const desired={x:this.velocity.x*dt,y:this.ySpeed*dt,z:this.velocity.z*dt};
+  this.controller.computeColliderMovement(this.collider,desired);
   const actual=this.controller.computedMovement();
   this.pos.x+=actual.x;this.pos.y+=actual.y;this.pos.z+=actual.z;
+
   this.grounded=this.controller.computedGrounded();
   if(this.grounded&&this.ySpeed<0)this.ySpeed=-1.2;
   this.pos.x=THREE.MathUtils.clamp(this.pos.x,-86,86);
   this.pos.z=THREE.MathUtils.clamp(this.pos.z,-76,76);
+
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.physics.step();
+
   this.moving=input.lengthSq()>.01;
   if(this.actor){
    this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
