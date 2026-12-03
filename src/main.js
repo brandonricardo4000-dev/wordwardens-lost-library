@@ -3,6 +3,8 @@ import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
 import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
+import {getLevelInfo} from './Beliefs.js';
+import {createBeliefAcademy} from './BeliefAcademy.js';
 import * as UI from './UI.js';
 const $=UI.$;
 const canvas=$('world');
@@ -16,9 +18,10 @@ const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45)
 const sky=new Sky();sky.scale.setScalar(450000);scene.add(sky);const su=sky.material.uniforms;su.turbidity.value=7;su.rayleigh.value=1.9;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.82;const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(82),THREE.MathUtils.degToRad(215));su.sunPosition.value.copy(sunDir);
 const world=new World(scene,(p,id)=>{$('loadFill').style.width=(6+p*55)+'%';$('loadText').textContent=`Building ${id||'the valley'}…`;});
 let player,actors={},enemyActors=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
-const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],xp:0,hp:100,bossDefeated:false,rescued:false};
+const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],beliefsProgress:{},xp:0,hp:100,bossDefeated:false,rescued:false};
 const saveKey='wordwardens-lost-library-v7';
 try{const saved=JSON.parse(localStorage.getItem(saveKey)||'null');if(saved)Object.assign(state,saved);}catch{}
+state.beliefsProgress ||= {};
 function save(){localStorage.setItem(saveKey,JSON.stringify(state));}
 function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z);}
 function pos(x,z){return new THREE.Vector3(x,0,z);}
@@ -78,7 +81,13 @@ function interact(id){
  if(id==='mira'){state.rescued=true;save();UI.hide('dialogueScreen');UI.show('endingScreen');paused=true;modalOpen=true;return;}
 }
 
-function updateVitals(){UI.updateVitals(state.hp,state.xp);}
+function updateVitals(){
+ UI.updateVitals(state.hp,state.xp);
+ const level=getLevelInfo(state.xp);
+ $('xpText').textContent=level.title.toUpperCase()+' · '+state.xp+' XP';
+ $('xpBar').style.width=level.progress+'%';
+ $('xpBar').title=level.next?(level.xpToNext+' XP to '+level.next.title):'Maximum knowledge level';
+}
 function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
 let lastArea='town',targetTimer=0,mapTimer=0;
 function frame(now){
@@ -116,11 +125,14 @@ $('resume').onclick=()=>{UI.hide('pauseScreen');paused=false;modalOpen=false;};
 $('mapBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('mapScreen');updateMap();};
 function openCodex(){const text=state.codex.length?state.codex.map((v,i)=>`${i+1}. ${v.ref}\n“${v.verse}”\n${v.lesson}`).join('\n\n'):'Your Scripture Codex is empty. Recover an Echo Seal to add the verse and its meaning.';UI.dialogue('SCRIPTURE CODEX',text,'VERSES YOU HAVE RESTORED');paused=true;modalOpen=true;}
 function openJournal(){const clues=world.markers.filter(m=>state.clues.includes(m.id)).map(m=>'• '+m.title).join('\n');const recovered=GUARDIANS.filter(g=>state.recovered[g.id]).map(g=>'• '+g.lie+' — '+g.name).join('\n');UI.dialogue('FIELD JOURNAL',`THE MISSION\nRescue Mira and restore the four Echo Seals.\n\nSEALS RECOVERED\n${recovered||'None yet'}\n\nDISCOVERIES\n${clues||'No clues discovered yet'}\n\nReturn recovered fragments to the Waystone in Old Town.`, 'YOUR NOTES FROM THE VALLEY');paused=true;modalOpen=true;}
+const academy=createBeliefAcademy({state,save,onProgress:updateVitals,setPaused:value=>{paused=value;modalOpen=value;}});
+$('beliefBtn').onclick=()=>academy.open();
+$('beliefClose').onclick=()=>academy.close();
 $('codexBtn').onclick=openCodex;
 $('journalBtn').onclick=openJournal;
-$('dialogueContinue').onclick=()=>{UI.hide('dialogueScreen');paused=false;modalOpen=false;};
+$('dialogueContinue').onclick=()=>{UI.hide('dialogueScreen');if(academy.continueAfterDialogue())return;paused=false;modalOpen=false;};
 $('revealContinue').onclick=()=>{UI.hide('revelationScreen');if(pendingSolved){const fn=pendingSolved;pendingSolved=null;fn();}paused=false;modalOpen=false;updateVitals();setObjective();};
-$('puzzleClose').onclick=()=>{UI.hide('puzzleScreen');paused=false;modalOpen=false;};
+$('puzzleClose').onclick=()=>{UI.hide('puzzleScreen');if(academy.closePuzzle())return;paused=false;modalOpen=false;};
 $('resume').onclick=()=>{UI.hide('pauseScreen');paused=false;modalOpen=false;};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{UI.hide(b.dataset.close);paused=false;modalOpen=false;});
 $('replay').onclick=()=>{localStorage.removeItem(saveKey);location.reload();};
@@ -129,6 +141,7 @@ $('worldMap').addEventListener('click',e=>{const r=e.currentTarget.getBoundingCl
 window.addEventListener('keydown',e=>{
  if(e.code==='KeyE'&&!paused&&started&&currentTarget){interact(currentTarget.id);}
  if(e.code==='KeyC'&&started&&!e.repeat&&modalOpen===false)openCodex();
+ if(e.code==='KeyB'&&started&&!e.repeat&&modalOpen===false)academy.open();
  if(e.code==='KeyJ'&&started&&!e.repeat&&modalOpen===false)openJournal();
  if(e.code==='KeyM'&&started&&!e.repeat){if($('mapScreen').classList.contains('hidden'))$('mapBtn').click();else{UI.hide('mapScreen');paused=false;modalOpen=false;}}
  if(e.code==='Escape'&&started&&!modalOpen){$('pauseBtn').click();}
