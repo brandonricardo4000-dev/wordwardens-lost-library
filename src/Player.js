@@ -284,7 +284,7 @@ export class Player{
   this.debugOverlay=document.createElement('pre');
   this.debugOverlay.id='ww-player-diagnostics';
   this.debugOverlay.style.cssText='position:fixed;left:12px;top:12px;z-index:10000;margin:0;padding:10px 12px;max-width:360px;background:rgba(8,18,20,.88);border:1px solid rgba(128,214,190,.55);border-radius:8px;color:#e5f4ec;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;pointer-events:none;';
-  this.debugOverlay.textContent='PLAYER DIAGNOSTICS\\nWaiting for physics…';
+  this.debugOverlay.textContent='PLAYER DIAGNOSTICS\nWaiting for physics…';
   document.body.appendChild(this.debugOverlay);
   this.debugCapsule=new THREE.Mesh(new THREE.CapsuleGeometry(PLAYER_CAPSULE.radius,PLAYER_CAPSULE.halfHeight*2,8,12),new THREE.MeshBasicMaterial({color:0x70f0b0,wireframe:true,transparent:true,opacity:.55,depthWrite:false}));
   this.debugCapsule.name='WW_DEBUG_PLAYER_CAPSULE';this.scene.add(this.debugCapsule);
@@ -303,7 +303,7 @@ export class Player{
   if(hit)this.debugGroundMarker.position.set(this.pos.x,groundY+.015,this.pos.z);
   this.debugGroundMarker.visible=!!hit;
   const f=n=>Number.isFinite(n)?n.toFixed(3):'n/a';
-  this.debugOverlay.textContent=['WORDWARDENS PLAYER DIAGNOSTICS','Grounded: '+this.grounded,'Collider centre: '+f(actual.x)+', '+f(actual.y)+', '+f(actual.z),'Capsule bottom: '+f(actual.y-PLAYER_CAPSULE_HALF_EXTENT),'Visual feet baseline: '+f(feetY),'Terrain height: '+f(groundY),'Feet above terrain: '+f(feetY-groundY),'Vertical speed: '+f(this.ySpeed)].join('\\n');
+  this.debugOverlay.textContent=['WORDWARDENS PLAYER DIAGNOSTICS','Grounded: '+this.grounded,'Collider centre: '+f(actual.x)+', '+f(actual.y)+', '+f(actual.z),'Capsule bottom: '+f(actual.y-PLAYER_CAPSULE_HALF_EXTENT),'Visual feet baseline: '+f(feetY),'Terrain height: '+f(groundY),'Feet above terrain: '+f(feetY-groundY),'Vertical speed: '+f(this.ySpeed)].join('\n');
  }
  syncActorToPlayer(){
   if(!this.actor)return;
