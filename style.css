@@ -84,7 +84,7 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;background:radi
 .touch-buttons button{min-width:78px;min-height:46px;border:1px solid #d6bd8066;border-radius:13px;background:#102027d9;color:#f0e4c9;font-size:9px;font-weight:800;letter-spacing:.1em;box-shadow:0 6px 18px #0005;touch-action:none}
 .touch-buttons button:first-child{min-width:106px;background:linear-gradient(135deg,#d5b66f,#9f7942);color:#1b2828}
 .touch-buttons button.pressed{transform:scale(.96);background:#d6bb7d;color:#1c2728}
-@media (pointer:coarse),(max-width:760px){.touch-controls{display:flex}.help{bottom:8px;max-width:46vw;font-size:7px;left:15px;transform:none;white-space:normal;line-height:1.4}.interaction{bottom:198px}.minimap{bottom:10px;right:10px;width:122px}.hud nav{top:12px;left:50%;transform:translateX(-50%);gap:3px}.hud nav button{padding:8px 9px}.quest{top:74px}}
+@media (pointer:coarse),(max-width:760px){.touch-controls{display:flex}.help{bottom:8px;max-width:46vw;font-size:7px;left:15px;transform:none;white-space:normal;line-height:1.4}.interaction{bottom:198px}.minimap{bottom:205px;right:10px;width:112px}.hud nav{top:12px;left:50%;transform:translateX(-50%);gap:3px}.hud nav button{padding:8px 9px}.quest{top:74px}}
 @media (max-width:440px){.move-stick{width:102px;height:102px}.move-stick:before{width:66px;height:66px}.move-stick span{width:42px;height:42px}.touch-buttons button{min-width:68px;min-height:42px}.touch-buttons button:first-child{min-width:94px}.quest{width:48vw}.vitals{width:126px}.hud nav{left:8px;transform:none;top:12px}.brand.compact{display:none}}
 
 /* Accessibility and settings */
