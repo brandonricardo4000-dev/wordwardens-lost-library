@@ -106,6 +106,7 @@ export class World{
   square.rotation.x=-Math.PI/2;
   const ring=add(town,new THREE.TorusGeometry(8.2,.13,8,64),mats.gold,-2,.02,3.5,false);
   ring.rotation.x=Math.PI/2;
+  ring.userData.nonSolid=true;
 
   // Consistent half-timbered houses frame the square but leave the central street open.
   const house=(name,x,z,rotation)=>{
