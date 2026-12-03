@@ -4,88 +4,106 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 CameraControls.install({THREE});
 const keys=new Set();
-
-// This point is on the authored Old Town street, not inside the market buildings.
 const SPAWN={x:-9,y:1.02,z:8};
-const DECORATIVE=/leaf|leaves|foliage|grass|flower|fern|bush|canopy|plant|ivy|vine|table|chair|bench|barrel|crate|basket|lantern|lamp|flag|cloth|fabric|tree crown|market stall/i;
-const ARCHITECTURE=/wall|building|house|tower|gate|stone|brick|column|pillar|arch|foundation|stair|fence|barrier|rampart|fortification/i;
 
-function getLabel(mesh){
+// Only genuinely non-solid visual effects are excluded. Furniture, containers,
+// stalls, trunks, rocks, props and buildings must all stop the player.
+const NON_SOLID=/leaf|leaves|foliage|canopy|grass blade|flower petal|particle|dust|smoke|water|waterfall|ribbon|banner cloth|flag cloth|window glass|glass pane|light flare/i;
+const HOUSE_GROUPS=new Set(['WESTERN_TAVERN','EASTERN_BAKERY','NORTHWEST_HALL','NORTHEAST_LIBRARY']);
+
+function meshLabel(mesh){
  const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
  return [mesh.name,...materials.map(m=>m?.name||'')].join(' ').toLowerCase();
 }
-function getWorldBox(mesh){
- mesh.updateWorldMatrix(true,false);
- return new THREE.Box3().setFromObject(mesh);
-}
-function isArchitectural(mesh){
+function solidCandidate(mesh){
  if(!mesh?.isMesh||!mesh.geometry||mesh.isSkinnedMesh||mesh.visible===false)return false;
- const label=getLabel(mesh);
- if(DECORATIVE.test(label))return false;
- const box=getWorldBox(mesh);
+ const label=meshLabel(mesh);
+ if(NON_SOLID.test(label))return false;
+ const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+ if(materials.length&&materials.every(m=>m?.transparent&&m.opacity<.92))return false;
+ mesh.updateWorldMatrix(true,false);
+ const box=new THREE.Box3().setFromObject(mesh);
  if(box.isEmpty())return false;
  const size=box.getSize(new THREE.Vector3());
  const center=box.getCenter(new THREE.Vector3());
  if(!Number.isFinite(size.x+size.y+size.z))return false;
- if(center.y<-.8||center.y>15)return false;
- // Filter out whole-scene/ground meshes; keep individual walls, façades and towers.
- if(size.x>38||size.z>38||size.y>20)return false;
- return ARCHITECTURE.test(label)||(size.y>1.4&&Math.max(size.x,size.z)>1.2);
+ // Do not turn terrain sheets, road decals, or massive world shells into walls.
+ if(center.y<-.65||center.y>30)return false;
+ if(size.y<.12)return false;
+ if(size.x>45||size.y>30||size.z>45)return false;
+ if(size.x<.08&&size.y<.08&&size.z<.08)return false;
+ return true;
 }
-function addBoxFallback(physics,mesh){
- const g=mesh.geometry;
- if(!g.boundingBox)g.computeBoundingBox();
- const local=g.boundingBox;
- if(!local||local.isEmpty())return false;
- mesh.updateWorldMatrix(true,false);
- const center=local.getCenter(new THREE.Vector3());
- const size=local.getSize(new THREE.Vector3());
- const wp=new THREE.Vector3(),wq=new THREE.Quaternion(),ws=new THREE.Vector3();
- mesh.getWorldPosition(wp);mesh.getWorldQuaternion(wq);mesh.getWorldScale(ws);
- center.multiply(ws).applyQuaternion(wq).add(wp);
- const half=new THREE.Vector3(
-  Math.max(.08,Math.abs(size.x*ws.x)*.5),
-  Math.max(.08,Math.abs(size.y*ws.y)*.5),
-  Math.max(.08,Math.abs(size.z*ws.z)*.5)
- );
- if(half.x>19||half.y>10||half.z>19)return false;
- try{
-  physics.createCollider(
-   RAPIER.ColliderDesc.cuboid(half.x,half.y,half.z)
-    .setTranslation(center.x,center.y,center.z)
-    .setRotation({x:wq.x,y:wq.y,z:wq.z,w:wq.w})
-    .setFriction(.85)
-  );
-  return true;
- }catch(error){
-  console.warn('[Wordwardens] architectural fallback collider failed:',mesh.name,error);
-  return false;
+function belongsToHouse(mesh,root){
+ let node=mesh;
+ while(node&&node!==root){
+  if(HOUSE_GROUPS.has(node.name))return true;
+  node=node.parent;
  }
+ return false;
 }
-function addTriangleCollider(physics,mesh){
- const g=mesh.geometry,pos=g.attributes.position,index=g.index?.array;
- if(!pos||pos.count<3)return false;
- const triangleCount=index?Math.floor(index.length/3):Math.floor(pos.count/3);
- // Dense meshes are better represented by a bounded solid box.
- if(triangleCount<1||triangleCount>60000||pos.count>90000)return false;
+function addTriangleCollider(physics,staticBody,mesh){
+ const geometry=mesh.geometry,position=geometry.attributes.position;
+ if(!position||position.count<3)return false;
+ const sourceIndex=geometry.index?.array;
+ const triangleCount=sourceIndex?Math.floor(sourceIndex.length/3):Math.floor(position.count/3);
+ if(triangleCount<1||triangleCount>85000||position.count>120000)return false;
+
  mesh.updateWorldMatrix(true,false);
  const e=mesh.matrixWorld.elements;
- const vertices=new Float32Array(pos.count*3);
- for(let i=0;i<pos.count;i++){
-  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),k=i*3;
+ const vertices=new Float32Array(position.count*3);
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i),k=i*3;
   vertices[k]=e[0]*x+e[4]*y+e[8]*z+e[12];
   vertices[k+1]=e[1]*x+e[5]*y+e[9]*z+e[13];
   vertices[k+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
  }
- const indices=index
-  ?Uint32Array.from(index.slice(0,triangleCount*3))
+ const indices=sourceIndex
+  ?Uint32Array.from(sourceIndex.slice(0,triangleCount*3))
   :Uint32Array.from({length:triangleCount*3},(_,i)=>i);
  try{
-  physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices,indices).setFriction(.85));
+  const desc=RAPIER.ColliderDesc.trimesh(vertices,indices).setFriction(.85);
+  physics.createCollider(desc,staticBody);
   return true;
  }catch(error){
   return false;
  }
+}
+function addBoundedFallback(physics,staticBody,mesh){
+ const geometry=mesh.geometry;
+ if(!geometry.boundingBox)geometry.computeBoundingBox();
+ const local=geometry.boundingBox;
+ if(!local||local.isEmpty())return false;
+ mesh.updateWorldMatrix(true,false);
+ const localCenter=local.getCenter(new THREE.Vector3());
+ const localSize=local.getSize(new THREE.Vector3());
+ const position=new THREE.Vector3(),quaternion=new THREE.Quaternion(),scale=new THREE.Vector3();
+ mesh.getWorldPosition(position);mesh.getWorldQuaternion(quaternion);mesh.getWorldScale(scale);
+ const center=localCenter.multiply(scale).applyQuaternion(quaternion).add(position);
+ const half=new THREE.Vector3(
+  Math.max(.06,Math.abs(localSize.x*scale.x)*.5),
+  Math.max(.06,Math.abs(localSize.y*scale.y)*.5),
+  Math.max(.06,Math.abs(localSize.z*scale.z)*.5)
+ );
+ // Only use a box for modest-sized props; never replace a whole façade with a wall-sized box.
+ if(half.x>7||half.y>7||half.z>7)return false;
+ try{
+  const desc=RAPIER.ColliderDesc.cuboid(half.x,half.y,half.z)
+   .setTranslation(center.x,center.y,center.z)
+   .setRotation({x:quaternion.x,y:quaternion.y,z:quaternion.z,w:quaternion.w})
+   .setFriction(.8);
+  physics.createCollider(desc,staticBody);
+  return true;
+ }catch(error){
+  console.warn('[Wordwardens] skipped a prop collider',mesh.name||'unnamed',error);
+  return false;
+ }
+}
+function addSolidMesh(physics,staticBody,mesh,stats){
+ if(!solidCandidate(mesh))return;
+ if(addTriangleCollider(physics,staticBody,mesh)){stats.trimeshes++;return;}
+ if(addBoundedFallback(physics,staticBody,mesh)){stats.boxes++;return;}
+ stats.skipped++;
 }
 
 export class Player{
@@ -96,12 +114,9 @@ export class Player{
 
   const floor=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-.52,0));
   physics.createCollider(RAPIER.ColliderDesc.cuboid(110,.52,100).setFriction(.9),floor);
-
-  // Conservative collision: solid architectural surfaces only. Tables, stalls and
-  // small props stay visual so they cannot turn narrow streets into sealed rooms.
   const staticBody=physics.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  const cameraMeshes=[...(world?.cameraMeshes||[])];
-  // These hand-authored footprints are the authoritative collision for rebuilt Old Town.
+
+  // Authored building footprints handle the four main houses and the gate.
   for(const volume of world?.collisionVolumes||[]){
    const rotation=new THREE.Quaternion().setFromAxisAngle(
     new THREE.Vector3(0,1,0),volume.rotationY||0
@@ -114,22 +129,43 @@ export class Player{
     staticBody
    );
   }
-  let triangleCount=0,boxCount=0;
-  for(const gltf of Object.values(world?.gltf||{})){
-   const root=gltf?.scene;
+
+  const stats={trimeshes:0,boxes:0,skipped:0};
+  const cameraMeshes=[...(world?.cameraMeshes||[])];
+
+  // Imported environment areas: make every solid static mesh physical, not only
+  // meshes whose asset names happen to contain "wall" or "building".
+  for(const id of ['grove','scriptorium','castle']){
+   const root=world?.gltf?.[id]?.scene;
    if(!root)continue;
    root.updateMatrixWorld(true);
+   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+  }
+
+  // Old Town props (benches, planters, pillars and the gate details) receive their
+  // own colliders. The four houses are already represented by clean footprints.
+  if(world?.oldTown){
+   const root=world.oldTown;
+   root.updateMatrixWorld(true);
    root.traverse(mesh=>{
-    if(!mesh.isMesh||!mesh.geometry||mesh.visible===false)return;
-    // Camera collision is limited to the hand-authored Old Town architecture.
-    // Imported decorative meshes are not included: they pushed the follow camera
-    // backwards even when the player stood in the open plaza.
-    if(!isArchitectural(mesh))return;
-    if(addTriangleCollider(physics,mesh))triangleCount++;
-    else if(addBoxFallback(physics,mesh))boxCount++;
+    if(belongsToHouse(mesh,root))return;
+    addSolidMesh(physics,staticBody,mesh,stats);
    });
   }
-  console.info('[Wordwardens] collision meshes:',triangleCount,'box fallbacks:',boxCount,'camera meshes:',cameraMeshes.length);
+
+  // The Waystone is a real landmark, not a ghost object the player can pass through.
+  if(world?.waystone?.group){
+   const root=world.waystone.group;
+   root.updateMatrixWorld(true);
+   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+  }
+  // Lantern posts and solid bases block movement; bulbs and light effects are harmless.
+  for(const root of world?.lanterns||[]){
+   root.updateMatrixWorld(true);
+   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+  }
+
+  console.info('[Wordwardens collision audit]',stats);
 
   const body=physics.createRigidBody(
    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN.x,SPAWN.y,SPAWN.z)
@@ -154,8 +190,6 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-
-  // Road-aligned third-person framing with the camera behind the character.
   controls.setLookAt(SPAWN.x+.55,SPAWN.y+3.05,SPAWN.z+4.15,
    SPAWN.x,SPAWN.y+1.05,SPAWN.z,false);
   physics.step();
@@ -192,7 +226,6 @@ export class Player{
  update(dt){
   if(keys.has('KeyR')&&!this.resetQueued){this.resetQueued=true;this.resetPosition();}
   if(!keys.has('KeyR'))this.resetQueued=false;
-
   const f=new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),this.controls.azimuthAngle);
   const r=new THREE.Vector3(-f.z,0,f.x);
   const ix=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
@@ -200,8 +233,6 @@ export class Player{
   const input=new THREE.Vector3().addScaledVector(r,ix).addScaledVector(f,iz);
   if(input.lengthSq()>1)input.normalize();
   this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight');
-  // Responsive acceleration and braking: the hero reaches walking/running speed
-  // quickly instead of slowly drifting into motion.
   const speed=this.sprinting?8.4:5.1;
   const target=input.clone().multiplyScalar(speed);
   const accelerating=input.lengthSq()>.001;
@@ -238,7 +269,6 @@ export class Player{
     this.actor.play(this.sprinting?'run':'walk');
    }else this.actor.play('idle');
   }
-  // Snap the camera's follow target to the hero each frame; orbit smoothing remains enabled.
   this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
  }
