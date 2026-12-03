@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wordwardens.game/schemas/question-bank-item.schema.json",
+  "title": "Wordwardens Question Bank Item",
+  "description": "Authoring-time schema. Correct answers and rubrics are server-only and must never be included in a public challenge payload.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "objectiveId",
+    "division",
+    "skill",
+    "difficulty",
+    "interactionType",
+    "prompt",
+    "scriptureRefs",
+    "answerKey",
+    "scoring",
+    "feedback",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,80}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "objectiveId": {
+      "type": "string"
+    },
+    "division": {
+      "enum": [
+        "primary",
+        "lower-secondary",
+        "upper-secondary"
+      ]
+    },
+    "skill": {
+      "enum": [
+        "navigation",
+        "recall",
+        "comprehension",
+        "context",
+        "chronology",
+        "evidence",
+        "application",
+        "integrated"
+      ]
+    },
+    "difficulty": {
+      "enum": [
+        "foundational",
+        "intermediate",
+        "advanced"
+      ]
+    },
+    "interactionType": {
+      "enum": [
+        "scripture-navigator",
+        "passage-detective",
+        "timeline",
+        "matching",
+        "verse-reconstruction",
+        "map-journey",
+        "evidence-hunt",
+        "scenario-decision",
+        "conversation",
+        "audio",
+        "environment-puzzle",
+        "boss-trial"
+      ]
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "scriptureRefs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "book",
+          "chapter",
+          "verseStart"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "book": {
+            "type": "string"
+          },
+          "chapter": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "verseStart": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "verseEnd": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "translation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "variantTemplate": {
+      "type": "object",
+      "description": "Optional approved variable slots. Values must come from curated, reviewed lists."
+    },
+    "responseSpec": {
+      "type": "object",
+      "description": "Public interaction layout, without answer keys."
+    },
+    "answerKey": {
+      "type": "object",
+      "description": "PRIVATE: accessible only to scoring service and authorized reviewers."
+    },
+    "scoring": {
+      "type": "object",
+      "required": [
+        "maxPoints",
+        "rubricVersion"
+      ],
+      "properties": {
+        "maxPoints": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "rubricVersion": {
+          "type": "string"
+        },
+        "partialCredit": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "feedback": {
+      "type": "object",
+      "required": [
+        "correct",
+        "incorrect"
+      ],
+      "properties": {
+        "correct": {
+          "type": "string"
+        },
+        "incorrect": {
+          "type": "string"
+        },
+        "explanation": {
+          "type": "string"
+        }
+      }
+    },
+    "exposureLimit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "review",
+        "approved",
+        "retired"
+      ]
+    },
+    "authorId": {
+      "type": "string"
+    },
+    "reviewerIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
