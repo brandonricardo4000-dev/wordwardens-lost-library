@@ -218,7 +218,7 @@ export class World{
     add(b,new THREE.BoxGeometry(.18,.7,.18),mats.wood,sx*1.0,.35,0);
    }
   };
-  bench(-10,9,Math.PI/2);bench(10,9,-Math.PI/2);
+  bench(-14,12,Math.PI/2);bench(14,12,-Math.PI/2);
 
   // Camera sees only substantial architecture, never paving or the little props.
   town.updateMatrixWorld(true);
