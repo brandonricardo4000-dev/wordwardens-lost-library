@@ -9,7 +9,7 @@ const canvas=$('world');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xb9c8b2,78,185);
-const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.1,500);
+const camera=new THREE.PerspectiveCamera(49,innerWidth/innerHeight,.1,500);
 const hemi=new THREE.HemisphereLight(0xd8e9ef,0x52634a,1.75);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe4bb,2.15);sun.position.set(-55,85,35);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-95;sun.shadow.camera.right=95;sun.shadow.camera.top=95;sun.shadow.camera.bottom=-95;sun.shadow.camera.near=1;sun.shadow.camera.far=220;sun.shadow.bias=-0.00018;sun.shadow.normalBias=0.025;scene.add(sun);
 const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45);scene.add(fill);
