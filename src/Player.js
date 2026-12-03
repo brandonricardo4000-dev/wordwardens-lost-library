@@ -65,7 +65,7 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(SPAWN.x,5.5,SPAWN.z+8,SPAWN.x,SPAWN.y+.7,SPAWN.z,false);
+  controls.setLookAt(SPAWN.x,SPAWN.y+4.5,SPAWN.z-8,SPAWN.x,SPAWN.y+.9,SPAWN.z,false);
 
   physics.step();
   window.addEventListener('keydown',e=>{
@@ -96,7 +96,7 @@ export class Player{
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
-   this.pos.x,this.pos.y+4.5,this.pos.z+8,
+   this.pos.x,this.pos.y+4.5,this.pos.z-8,
    this.pos.x,this.pos.y+.7,this.pos.z,false
   );
   if(this.actor)this.actor.group.position.set(this.pos.x,this.pos.y-1,this.pos.z);
