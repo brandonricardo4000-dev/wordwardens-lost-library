@@ -25,14 +25,169 @@ export const LOCATIONS=[
 ];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export class World{
- constructor(scene,onProgress=()=>{}){this.scene=scene;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;}
+ constructor(scene,onProgress=()=>{}){this.scene=scene;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];}
  loadGLTF(url){return new Promise((resolve,reject)=>this.loader.load(url,resolve,undefined,reject));}
  async load(){
-  const env=[['town',[0,0,0],1,0],['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
+  const env=[['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
   let done=0;
-  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id]);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('Environment model did not load:',id,e);}done++;this.onProgress(.45*done/env.length,id);}));
-  this.addTerrain();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();
+  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id]);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('Environment model did not load:',id,e);}done++;this.onProgress(.45*done/env.length,id);}));
+  this.addTerrain();this.addOldTown();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();
   return this;
+ }
+
+ addOldTown(){
+  const town=new THREE.Group();town.name='AUTHORED_OLD_TOWN';this.scene.add(town);this.oldTown=town;
+  const makeTexture=(kind)=>{
+   const c=document.createElement('canvas');c.width=512;c.height=512;
+   const ctx=c.getContext('2d');
+   if(kind==='stone'){
+    ctx.fillStyle='#b9b09b';ctx.fillRect(0,0,512,512);
+    for(let row=0;row<12;row++){
+     const y=row*43;
+     const offset=row%2?0:38;
+     for(let col=-1;col<7;col++){
+      const x=col*82+offset;
+      ctx.fillStyle=['#c9c0aa','#b6ad99','#d1c7b1','#aaa18f'][(row*7+col+20)%4];
+      ctx.fillRect(x+2,y+2,77,38);
+      ctx.strokeStyle='#928a7b';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,77,38);
+      ctx.strokeStyle='#e4dac4';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+5,y+5);ctx.lineTo(x+73,y+5);ctx.stroke();
+     }
+    }
+   }else if(kind==='roof'){
+    ctx.fillStyle='#713f32';ctx.fillRect(0,0,512,512);
+    for(let row=0;row<16;row++){
+     const y=row*32,off=row%2?0:32;
+     for(let col=-1;col<9;col++){
+      const x=col*64+off;
+      ctx.fillStyle=['#8f4d3a','#a65c43','#824533','#96513c'][(row*3+col+20)%4];
+      ctx.beginPath();ctx.roundRect(x+2,y+2,60,29,5);ctx.fill();
+      ctx.strokeStyle='#60392f';ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle='#c27a58';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+7,y+5);ctx.lineTo(x+53,y+5);ctx.stroke();
+     }
+    }
+   }else{
+    ctx.fillStyle='#d8c7a4';ctx.fillRect(0,0,512,512);
+    for(let i=0;i<1800;i++){
+     const x=Math.random()*512,y=Math.random()*512,r=1+Math.random()*2;
+     ctx.fillStyle=Math.random()>.5?'#ead9b8':'#bda982';ctx.globalAlpha=.28;
+     ctx.fillRect(x,y,r,r);
+    }
+    ctx.globalAlpha=1;
+   }
+   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;
+   t.colorSpace=THREE.SRGBColorSpace;return t;
+  };
+  const stoneMap=makeTexture('stone'),roofMap=makeTexture('roof'),plasterMap=makeTexture('plaster');
+  stoneMap.repeat.set(2.5,2.5);roofMap.repeat.set(1.8,2.2);plasterMap.repeat.set(1,1);
+  const mats={
+   paving:new THREE.MeshStandardMaterial({map:stoneMap,color:0xffffff,roughness:.96}),
+   wall:new THREE.MeshStandardMaterial({map:plasterMap,color:0xf0dfbd,roughness:.92}),
+   roof:new THREE.MeshStandardMaterial({map:roofMap,color:0xffffff,roughness:.9}),
+   wood:new THREE.MeshStandardMaterial({color:0x493025,roughness:.82}),
+   woodLight:new THREE.MeshStandardMaterial({color:0x775039,roughness:.82}),
+   stone:new THREE.MeshStandardMaterial({color:0x9c927e,roughness:1}),
+   glass:new THREE.MeshStandardMaterial({color:0x85afbd,roughness:.3,metalness:.12,emissive:0x1b333a,emissiveIntensity:.12}),
+   dark:new THREE.MeshStandardMaterial({color:0x29383b,roughness:.8}),
+   door:new THREE.MeshStandardMaterial({color:0x674330,roughness:.78}),
+   gold:new THREE.MeshStandardMaterial({color:0xd5ae61,metalness:.42,roughness:.38})
+  };
+  const add=(parent,geometry,material,x,y,z,cast=true)=>{
+   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);
+   mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+  };
+  // Wide, continuous paving: a clear arrival route and a roomy square around the Waystone.
+  const paving=add(town,new THREE.PlaneGeometry(36,38),mats.paving,0,-.095,1,false);
+  paving.rotation.x=-Math.PI/2;
+  const path=add(town,new THREE.PlaneGeometry(7.5,31),mats.paving,0,-.075,6,false);
+  path.rotation.x=-Math.PI/2;
+  const square=add(town,new THREE.CircleGeometry(8.8,64),new THREE.MeshStandardMaterial({color:0xc8bea7,roughness:.95}),-2,-.06,3.5,false);
+  square.rotation.x=-Math.PI/2;
+  const ring=add(town,new THREE.TorusGeometry(8.2,.13,8,64),mats.gold,-2,.02,3.5,false);
+  ring.rotation.x=Math.PI/2;
+
+  // Consistent half-timbered houses frame the square but leave the central street open.
+  const house=(name,x,z,rotation)=>{
+   const g=new THREE.Group();g.name=name;g.position.set(x,0,z);g.rotation.y=rotation;town.add(g);
+   const wall=add(g,new THREE.BoxGeometry(8.2,5.35,8.2),mats.wall,0,2.68,0);
+   wall.castShadow=true;wall.receiveShadow=true;this.cameraMeshes.push(wall);
+   // Stone footing and projecting sills.
+   add(g,new THREE.BoxGeometry(8.65,.48,8.65),mats.stone,0,.24,0);
+   // Gable triangles on both ends.
+   for(const front of [-1,1]){
+    const zz=front*4.13;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute([
+     -4.08,5.23,zz, 4.08,5.23,zz, 0,7.25,zz
+    ],3));
+    geo.setIndex([0,1,2]);geo.computeVertexNormals();
+    const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;
+   }
+   // Two roof slopes; roof panels carry the same tile pattern across every building.
+   const leftRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,-2.25,6.27,0);
+   leftRoof.rotation.z=.42;this.cameraMeshes.push(leftRoof);
+   const rightRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,2.25,6.27,0);
+   rightRoof.rotation.z=-.42;this.cameraMeshes.push(rightRoof);
+   add(g,new THREE.BoxGeometry(.25,.28,9.25),mats.wood,0,7.34,0);
+   // Timber frame on the visible front elevation.
+   for(const bx of [-3.85,0,3.85])add(g,new THREE.BoxGeometry(.24,5.2,.25),mats.wood,bx,2.65,4.18);
+   for(const by of [.38,2.55,5.05])add(g,new THREE.BoxGeometry(8.2,.24,.25),mats.wood,0,by,4.18);
+   // Door, framed windows and warm interior glass.
+   add(g,new THREE.BoxGeometry(1.48,2.7,.22),mats.door,0,1.45,4.31);
+   add(g,new THREE.BoxGeometry(1.52,.18,.26),mats.woodLight,0,2.72,4.32);
+   add(g,new THREE.SphereGeometry(.075,10,8),mats.gold,.48,1.45,4.46);
+   for(const wx of [-2.25,2.25]){
+    add(g,new THREE.BoxGeometry(1.55,1.72,.22),mats.wood,wx,3.35,4.31);
+    add(g,new THREE.BoxGeometry(1.18,1.35,.07),mats.glass,wx,3.35,4.44);
+    add(g,new THREE.BoxGeometry(.13,1.48,.1),mats.woodLight,wx,3.35,4.5);
+    add(g,new THREE.BoxGeometry(1.3,.13,.1),mats.woodLight,wx,3.35,4.5);
+    add(g,new THREE.BoxGeometry(1.7,.16,.34),mats.stone,wx,2.45,4.35);
+   }
+   // Cross braces make the timber language coherent without filling the street with props.
+   for(const sx of [-1,1]){
+    const beam=add(g,new THREE.BoxGeometry(.18,3.0,.2),mats.wood,sx*1.9,3.75,4.2);
+    beam.rotation.z=sx*.72;
+   }
+   // One chimney per roof, placed away from the street-facing camera line.
+   add(g,new THREE.BoxGeometry(.9,1.8,.9),mats.stone,2.7,7.0,-2.3);
+   add(g,new THREE.BoxGeometry(1.05,.18,1.05),mats.woodLight,2.7,7.95,-2.3);
+   // A single conservative footprint collider blocks the actual building shell.
+   this.collisionVolumes.push({x,y:2.68,z,hx:4.18,hy:2.72,hz:4.18,rotationY:rotation});
+  };
+  house('WESTERN_TAVERN',-16,1,Math.PI/2);
+  house('EASTERN_BAKERY',16,1,-Math.PI/2);
+  house('NORTHWEST_HALL',-14,-15,0);
+  house('NORTHEAST_LIBRARY',14,-15,0);
+
+  // A generous southern gate frames the arrival route without narrowing it.
+  const pillar=(x)=>{
+   add(town,new THREE.BoxGeometry(.95,5.2,1.0),mats.stone,x,2.6,21);
+   add(town,new THREE.BoxGeometry(1.2,.32,1.25),mats.gold,x,5.12,21);
+   this.collisionVolumes.push({x,y:2.6,z:21,hx:.5,hy:2.6,hz:.55,rotationY:0});
+  };
+  pillar(-5);pillar(5);
+  add(town,new THREE.BoxGeometry(11,1,1.1),mats.wood,0,5.25,21);
+  add(town,new THREE.BoxGeometry(11.4,.25,1.35),mats.gold,0,5.8,21);
+  this.collisionVolumes.push({x:0,y:5.25,z:21,hx:5.5,hy:.5,hz:.6,rotationY:0});
+
+  // Low planters and seating stay at the edges of the plaza, not in the player route.
+  const planter=(x,z)=>{
+   add(town,new THREE.BoxGeometry(2.5,.62,1.4),mats.stone,x,.31,z);
+   const shrub=add(town,new THREE.DodecahedronGeometry(.75,1),new THREE.MeshStandardMaterial({color:0x587a4b,roughness:1}),x,.95,z);
+   shrub.scale.set(1.25,.8,.75);
+  };
+  planter(-10,-3);planter(10,-3);
+  const bench=(x,z,rotation=0)=>{
+   const b=new THREE.Group();b.position.set(x,0,z);b.rotation.y=rotation;town.add(b);
+   add(b,new THREE.BoxGeometry(2.5,.22,.72),mats.woodLight,0,.72,0);
+   add(b,new THREE.BoxGeometry(2.5,.2,.2),mats.wood,0,1.16,-.24);
+   for(const sx of [-1,1]){
+    add(b,new THREE.BoxGeometry(.18,.7,.18),mats.wood,sx*1.0,.35,0);
+   }
+  };
+  bench(-10,9,Math.PI/2);bench(10,9,-Math.PI/2);
+
+  // Camera sees only substantial architecture, never paving or the little props.
+  town.updateMatrixWorld(true);
  }
  addTerrain(){
   const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d'),im=x.createImageData(512,512);
@@ -92,7 +247,7 @@ export class World{
   const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.025,6,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.75}));ring.rotation.x=Math.PI/2;g.add(ring);return g;
  }
  addLanterns(){
-  const positions=[[-12,0,10],[-20,0,0],[-26,0,-12],[-19,0,24],[-39,0,31],[20,0,3],[29,0,-9],[17,0,-18]];
+  const positions=[[-11,0,15],[-20,0,1],[-20,0,-14],[-11,0,-17],[11,0,15],[20,0,1],[20,0,-14],[11,0,-17],[-39,0,31],[29,0,-9]];
   for(const [x,,z] of positions){const group=new THREE.Group();group.position.set(x,0,z);this.scene.add(group);const post=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.6,7),new THREE.MeshStandardMaterial({color:0x59452e}));post.position.y=1.3;group.add(post);const lamp=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshStandardMaterial({color:0xffd58a,emissive:0xffa34a,emissiveIntensity:1.4}));lamp.position.y=2.72;group.add(lamp);const light=new THREE.PointLight(0xffbd73,1.15,7,2);light.position.y=2.7;group.add(light);}
  }
  addDust(){
