@@ -176,6 +176,43 @@ $('mapBtn').onclick=()=>{paused=true;modalOpen=true;UI.show('mapScreen');updateM
 function openCodex(){const text=state.codex.length?state.codex.map((v,i)=>`${i+1}. ${v.ref}\n“${v.verse}”\n${v.lesson}`).join('\n\n'):'Your Scripture Codex is empty. Recover an Echo Seal to add the verse and its meaning.';UI.dialogue('SCRIPTURE CODEX',text,'VERSES YOU HAVE RESTORED');paused=true;modalOpen=true;}
 function openJournal(){const clues=world.markers.filter(m=>state.clues.includes(m.id)).map(m=>'• '+m.title).join('\n');const recovered=GUARDIANS.filter(g=>state.recovered[g.id]).map(g=>'• '+g.lie+' — '+g.name).join('\n');UI.dialogue('FIELD JOURNAL',`THE MISSION\nRescue Mira and restore the four Echo Seals.\n\nSEALS RECOVERED\n${recovered||'None yet'}\n\nDISCOVERIES\n${clues||'No clues discovered yet'}\n\nReturn recovered fragments to the Waystone in Old Town.`, 'YOUR NOTES FROM THE VALLEY');paused=true;modalOpen=true;}
 const academy=createBeliefAcademy({state,save,onProgress:updateVitals,setPaused:value=>{paused=value;modalOpen=value;}});
+
+const settingsKey='wordwardens-accessibility-v1';
+const defaultSettings={textScale:1,highContrast:false,reducedMotion:false,cameraSensitivity:1};
+let accessibility={...defaultSettings};
+try{const savedSettings=JSON.parse(localStorage.getItem(settingsKey)||'null');if(savedSettings)accessibility={...accessibility,...savedSettings};}catch{}
+function applyAccessibility(){
+ document.documentElement.style.setProperty('--ui-scale',String(accessibility.textScale));
+ document.body.classList.toggle('high-contrast-ui',!!accessibility.highContrast);
+ document.body.classList.toggle('reduced-ui-motion',!!accessibility.reducedMotion);
+ if(player?.controls){
+  const sensitivity=accessibility.cameraSensitivity;
+  player.controls.azimuthRotateSpeed=.78*sensitivity;
+  player.controls.polarRotateSpeed=.68*sensitivity;
+  player.controls.smoothTime=accessibility.reducedMotion?.16:.11;
+  player.controls.draggingSmoothTime=accessibility.reducedMotion?.12:.075;
+ }
+ $('settingTextScale').value=accessibility.textScale;
+ $('settingTextScaleValue').textContent=Math.round(accessibility.textScale*100)+'%';
+ $('settingHighContrast').checked=!!accessibility.highContrast;
+ $('settingReducedMotion').checked=!!accessibility.reducedMotion;
+ $('settingCameraSensitivity').value=accessibility.cameraSensitivity;
+ $('settingCameraSensitivityValue').textContent=Math.round(accessibility.cameraSensitivity*100)+'%';
+}
+function openSettings(){applyAccessibility();paused=true;modalOpen=true;UI.show('settingsScreen');}
+function closeSettings(){UI.hide('settingsScreen');paused=false;modalOpen=false;}
+function saveAccessibility(){localStorage.setItem(settingsKey,JSON.stringify(accessibility));applyAccessibility();closeSettings();}
+$('settingsBtn').onclick=openSettings;
+$('pauseOptions').onclick=()=>{UI.hide('pauseScreen');openSettings();};
+$('settingsClose').onclick=closeSettings;
+$('settingsDone').onclick=saveAccessibility;
+$('settingsReset').onclick=()=>{accessibility={...defaultSettings};saveAccessibility();};
+$('settingTextScale').oninput=e=>{accessibility.textScale=Number(e.target.value);applyAccessibility();};
+$('settingHighContrast').onchange=e=>{accessibility.highContrast=e.target.checked;applyAccessibility();};
+$('settingReducedMotion').onchange=e=>{accessibility.reducedMotion=e.target.checked;applyAccessibility();};
+$('settingCameraSensitivity').oninput=e=>{accessibility.cameraSensitivity=Number(e.target.value);applyAccessibility();};
+applyAccessibility();
+
 $('beliefBtn').onclick=()=>academy.open();
 $('beliefClose').onclick=()=>academy.close();
 $('codexBtn').onclick=openCodex;
