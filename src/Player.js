@@ -279,6 +279,8 @@ export class Player{
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
   this.grounded=false;this.moving=false;this.sprinting=false;this.resetQueued=false;
+  this.coyoteTimer=0;this.jumpBufferTimer=0;this.hasLeftGround=false;
+  this.onJump=null;this.onLand=null;
  }
  installDiagnostics(){
   this.debugOverlay=document.createElement('pre');
@@ -317,6 +319,7 @@ export class Player{
  resetPosition(){
   this.pos.set(this.spawn.x,this.spawn.y,this.spawn.z);
   this.velocity.set(0,0,0);this.ySpeed=0;this.grounded=false;
+  this.coyoteTimer=0;this.jumpBufferTimer=0;this.jumpQueued=false;this.hasLeftGround=false;
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
@@ -345,10 +348,15 @@ export class Player{
   const blend=1-Math.exp(-response*dt);
   this.velocity.x=THREE.MathUtils.lerp(this.velocity.x,target.x,blend);
   this.velocity.z=THREE.MathUtils.lerp(this.velocity.z,target.z,blend);
-  if(this.grounded&&(keys.has('Space')||touchState.jump||pad.jump)&&!this.jumpQueued){
-   this.ySpeed=7.8;this.grounded=false;this.jumpQueued=true;
+  const wasGrounded=this.grounded;
+  const jumpHeld=keys.has('Space')||touchState.jump||pad.jump;
+  if(wasGrounded)this.coyoteTimer=.12;else this.coyoteTimer=Math.max(0,this.coyoteTimer-dt);
+  if(jumpHeld&&!this.jumpQueued)this.jumpBufferTimer=.12;else this.jumpBufferTimer=Math.max(0,this.jumpBufferTimer-dt);
+  if(this.jumpBufferTimer>0&&this.coyoteTimer>0&&!this.jumpQueued){
+   this.ySpeed=7.8;this.grounded=false;this.jumpQueued=true;this.coyoteTimer=0;this.jumpBufferTimer=0;
+   this.hasLeftGround=true;this.onJump?.();
   }
-  if(!keys.has('Space')&&!touchState.jump&&!pad.jump)this.jumpQueued=false;
+  if(!jumpHeld)this.jumpQueued=false;
   this.ySpeed=Math.max(this.ySpeed-25*dt,-18);
   this.controller.computeColliderMovement(this.collider,{
    x:this.velocity.x*dt,y:this.ySpeed*dt,z:this.velocity.z*dt
@@ -356,16 +364,23 @@ export class Player{
   const actual=this.controller.computedMovement();
   this.pos.x+=actual.x;this.pos.y+=actual.y;this.pos.z+=actual.z;
   this.grounded=this.controller.computedGrounded();
+  if(wasGrounded&&!this.grounded)this.hasLeftGround=true;
+  if(this.hasLeftGround&&this.grounded){
+   if(this.ySpeed<-2)this.onLand?.();
+   this.hasLeftGround=false;
+  }
   if(this.grounded&&this.ySpeed<0)this.ySpeed=-1.2;
   this.pos.x=THREE.MathUtils.clamp(this.pos.x,-86,86);
   this.pos.z=THREE.MathUtils.clamp(this.pos.z,-76,76);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.physics.step();
 
-  this.moving=input.lengthSq()>.01;
+  const moved=Math.hypot(actual.x,actual.z);
+  this.moving=this.grounded&&input.lengthSq()>.01&&moved>.0005;
   if(this.actor){
    this.syncActorToPlayer();
-   if(this.moving){
+   if(!this.grounded)this.actor.play('jump');
+   else if(this.moving){
     const wantedYaw=Math.atan2(this.velocity.x,this.velocity.z);
     const yawDelta=THREE.MathUtils.euclideanModulo(
      wantedYaw-this.actor.group.rotation.y+Math.PI,Math.PI*2
