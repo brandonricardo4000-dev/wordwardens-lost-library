@@ -405,6 +405,62 @@ function addScribeCourtyard(world){
   });
 }
 
+
+function addConnectionsMarker(world){
+  addDiscovery(world,{
+    id:'connections-stones',name:'Weathered waymarker',title:'THE CONNECTED WITNESSES',
+    x:-44,z:22,rewardXP:40,
+    text:'A weathered marker lists four names half-worn by rain. Beneath them, a line remains legible: “These all, having obtained a good report through faith…” Match each witness to what Scripture records about them.',
+    challenge:{
+      id:'connections-witnesses',name:'The Connected Witnesses',kicker:'CHARACTER CONNECTIONS',
+      story:'Four names are carved into the stone. Match each one to the event that identifies them in Scripture.',
+      type:'match',prompt:'Match each figure to what Scripture records about them.',
+      pairs:[
+        {left:'Moses',right:'Led Israel out of Egypt and received the Law at Sinai'},
+        {left:'David',right:'A shepherd anointed king who defeated Goliath'},
+        {left:'Esther',right:'A queen who risked her life to save her people'},
+        {left:'Paul',right:'A former persecutor who became an apostle to the Gentiles'}
+      ],
+      verse:'These all, having obtained a good report through faith, received not the promise.',
+      ref:'HEBREWS 11:39 · KJV',
+      lesson:'Scripture tells one continuing story. Recognizing its people and what God did through them is part of reading it carefully.'
+    }
+  });
+}
+
+function addEvidenceMarker(world){
+  addDiscovery(world,{
+    id:'evidence-claim',name:'A traveller’s claim',title:'THE TESTED CLAIM',
+    x:-10,z:-20,rewardXP:45,
+    text:'A traveller’s note is pinned beneath a stone: “If someone sounds completely certain, that confidence is proof enough that they are right.” Three passages are listed beneath the claim. Only one directly tests it.',
+    challenge:{
+      id:'evidence-confidence',name:'The Tested Claim',kicker:'EVIDENCE HUNT',
+      story:'Decide which passage most directly tests the traveller’s claim, then explain why one of the others is a weaker fit for this specific question.',
+      type:'evidence',
+      claim:'“If someone sounds completely certain, that confidence is proof enough that they are right.” Which passage best tests this claim?',
+      options:[
+        {id:'a',text:'“Beloved, believe not every spirit, but try the spirits whether they are of God.” (1 John 4:1)'},
+        {id:'b',text:'“These…searched the scriptures daily, whether those things were so.” (Acts 17:11)'},
+        {id:'c',text:'“Pride goeth before destruction, and an haughty spirit before a fall.” (Proverbs 16:18)'}
+      ],
+      bestId:'a',
+      bestWhy:'1 John 4:1 directly instructs believers to test spiritual claims rather than accepting a voice because it sounds certain.',
+      weakId:'c',
+      weakPrompt:'Why is Proverbs 16:18 weaker evidence for this specific claim?',
+      weakReasons:[
+        {id:'r1',text:'It warns about pride, but it does not directly explain how to test whether a teaching is true.'},
+        {id:'r2',text:'It is too short to be useful Scripture.'},
+        {id:'r3',text:'It is from the Old Testament, so it does not apply to this question.'}
+      ],
+      correctWeakReasonId:'r1',
+      weakWhy:'Proverbs 16:18 warns about pride. That is true and relevant to arrogance, but it does not answer the question of how to test a spiritual claim.',
+      verse:'Beloved, believe not every spirit, but try the spirits whether they are of God.',
+      ref:'1 JOHN 4:1 · KJV',
+      lesson:'Confidence is not proof. Scripture asks believers to test claims rather than judging truth by how certain someone sounds.'
+    }
+  });
+}
+
 export function enhanceWorld(world){
   improveTerrain(world);
   addInstancedVegetation(world);
@@ -413,6 +469,8 @@ export function enhanceWorld(world){
   addGroveShrine(world);
   addMineEntrance(world);
   addScribeCourtyard(world);
+  addConnectionsMarker(world);
+  addEvidenceMarker(world);
   world.enhancedUpdate=(dt,time)=>{
     if(world.windmillRotor)world.windmillRotor.rotation.z+=dt*.32;
   };
