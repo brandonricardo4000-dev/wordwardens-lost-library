@@ -28,7 +28,7 @@ export function renderPuzzle(data,{onSolved,onHint}){
  }else if(data.type==='match'){
   const prompt=document.createElement('div');prompt.className='puzzle-prompt';prompt.textContent=data.prompt||'Match each figure to the event or role that belongs to them.';root.append(prompt);
   const grid=document.createElement('div');grid.className='match-grid';root.append(grid);
-  const leftCol=document.createElement('div');leftCol.className='match-col',rightCol=document.createElement('div');rightCol.className='match-col';grid.append(leftCol,rightCol);
+  const leftCol=document.createElement('div'),rightCol=document.createElement('div');leftCol.className='match-col';rightCol.className='match-col';grid.append(leftCol,rightCol);
   let selected=null;const matched=new Set(),leftButtons=new Map(),total=data.pairs.length;
   const progress=()=>{$('puzzleProgress').textContent='MATCH '+matched.size+' / '+total;};
   data.pairs.forEach(pair=>{
