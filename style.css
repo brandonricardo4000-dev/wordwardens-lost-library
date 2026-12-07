@@ -115,3 +115,21 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 .hud nav button{font-size:calc(8px * var(--ui-scale,1))}
 .interaction{font-size:calc(11px * var(--ui-scale,1))}
 @media(max-width:560px){.settings-row{grid-template-columns:minmax(0,1fr) auto}.settings-row input[type=range]{grid-column:1/2}.settings-row output{grid-column:2/3;grid-row:2}.settings-row input[type=checkbox]{grid-column:2/3;grid-row:1}.settings-panel>footer{flex-direction:column;align-items:stretch}.settings-panel>footer .gold{width:100%}}
+
+/* Added learning interactions: matching evidence is presented as a deliberate,
+   readable two-column task on desktop and a stacked task on narrow screens. */
+.match-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:14px 0}
+.match-col{display:flex;flex-direction:column;gap:9px;min-width:0}
+.match-item{padding:11px 14px;border:1px solid #9d895d77;border-radius:8px;background:#fff8e7;color:#344348;font-weight:600;text-align:left;box-shadow:0 3px 0 #a98e5d55;transition:background .15s,transform .1s;line-height:1.4}
+.match-item:hover{background:#f7e9c9;border-color:#aa7d38}
+.match-item.selected{background:#efd999;border-color:#9a783b;box-shadow:0 0 0 2px #d9b56b66 inset}
+.match-item.matched{background:#e3eedd;border-color:#6f9a6f;color:#3c5a3c;opacity:.85;pointer-events:none;box-shadow:none}
+@media(max-width:800px){.match-grid{grid-template-columns:1fr}}
+@keyframes ww-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.shake{animation:ww-shake .22s ease}
+@keyframes ww-xp-pulse{0%{box-shadow:0 0 0 0 #f1d48bcc}70%{box-shadow:0 0 14px 5px #f1d48b00}100%{box-shadow:0 0 0 0 #f1d48b00}}
+#xpBar.xp-levelup{animation:ww-xp-pulse 1.1s ease-out}
+.start .ghost{display:flex;justify-content:space-between;align-items:center;min-width:235px;margin:10px auto 0;padding:12px 18px;border:1px solid #e9dcb855;border-radius:4px;background:transparent;color:#d8d2bf;font-size:9px;font-weight:700;letter-spacing:.13em;transition:border-color .2s,color .2s}
+.start .ghost:hover{border-color:#e9dcb8aa;color:var(--gold2)}
+.high-contrast-ui .match-item{background:#fdf5de!important;color:#142126!important;border-color:#fff1c6!important}
+.reduced-ui-motion .match-item,.reduced-ui-motion .shake,.reduced-ui-motion #xpBar.xp-levelup{animation:none!important;transition:none!important}
