@@ -44,11 +44,26 @@ jobs:
         run: |
           node multiplayer-server/src/main.js > /tmp/wordwardens-multiplayer.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+            echo "--- multiplayer server log ---"
+            cat /tmp/wordwardens-multiplayer.log
+          }
+          trap cleanup EXIT
+
+          READY=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:2567/healthz; then
+            if curl --fail --silent --show-error http://127.0.0.1:2567/healthz >/tmp/wordwardens-health.json; then
+              READY=1
               break
             fi
             sleep 1
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "Multiplayer service did not become healthy."
+            exit 1
+          fi
+
+          cat /tmp/wordwardens-health.json
           node multiplayer-server/test/smoke.mjs
