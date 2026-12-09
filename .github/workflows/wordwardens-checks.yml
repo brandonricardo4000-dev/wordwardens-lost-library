@@ -1,0 +1,42 @@
+name: Wordwardens checks
+
+on:
+  push:
+    branches:
+      - design/bible-knowledge-league-2027
+  pull_request:
+    branches:
+      - design/bible-knowledge-league-2027
+
+jobs:
+  frontend-and-multiplayer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build browser game
+        run: npm run build
+
+      - name: Install multiplayer server dependencies
+        run: npm --prefix multiplayer-server install --no-audit --no-fund
+
+      - name: Check server source syntax
+        run: |
+          node --check multiplayer-server/src/main.js
+          node --check multiplayer-server/src/rooms/CoopRoom.js
+          node --check src/Multiplayer.js
+
+      - name: Verify multiplayer room imports
+        run: |
+          cd multiplayer-server
+          node --input-type=module -e "import('./src/rooms/CoopRoom.js').then(({ CoopRoom }) => { if (typeof CoopRoom !== 'function') process.exit(1); console.log('Co-op room module loaded'); })"
