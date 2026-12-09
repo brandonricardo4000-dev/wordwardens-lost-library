@@ -120,7 +120,6 @@ export class CoopRoom extends Room {
 
     if (!this.state.hostSessionId) this.state.hostSessionId = client.sessionId;
     this.movementMeta.set(client.sessionId, { at: Date.now() });
-    client.send('coop:status', { message: 'Welcome. Use the ready control when you are prepared.' });
   }
 
   handleMove(client, payload) {
@@ -155,6 +154,15 @@ export class CoopRoom extends Room {
 
     if (finite(payload.rotationY)) {
       player.rotationY = Math.atan2(Math.sin(payload.rotationY), Math.cos(payload.rotationY));
+    }
+
+    // Participation at the shared reading stands lasts only while both
+    // wardens remain inside the trial area.
+    if (distance(player, STATIONS.scriptorium_witness) > STATIONS.scriptorium_witness.radius) {
+      this.stationParticipants.scriptorium_witness.delete(client.sessionId);
+    }
+    if (distance(player, STATIONS.town_chorus) > STATIONS.town_chorus.radius) {
+      this.stationParticipants.town_chorus.delete(client.sessionId);
     }
 
     // A player releases a held Grove plate by walking out of its activation area.
