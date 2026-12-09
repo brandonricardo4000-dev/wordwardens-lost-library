@@ -97,6 +97,7 @@ export class CoopRoom extends Room {
         return;
       }
       this.state.started = true;
+      this.lock();
       this.broadcast('coop:status', { message: 'The team has entered the Valley of Echoes.' });
     });
 
@@ -154,6 +155,16 @@ export class CoopRoom extends Room {
 
     if (finite(payload.rotationY)) {
       player.rotationY = Math.atan2(Math.sin(payload.rotationY), Math.cos(payload.rotationY));
+    }
+
+    // A player releases a held Grove plate by walking out of its activation area.
+    if (this.stationParticipants.grove_west === client.sessionId &&
+        distance(player, STATIONS.grove_echo.west) > STATIONS.grove_echo.west.radius) {
+      this.stationParticipants.grove_west = null;
+    }
+    if (this.stationParticipants.grove_east === client.sessionId &&
+        distance(player, STATIONS.grove_echo.east) > STATIONS.grove_echo.east.radius) {
+      this.stationParticipants.grove_east = null;
     }
   }
 
