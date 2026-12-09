@@ -62,6 +62,9 @@ export class CoopRoom extends Room {
     this.setPrivate(true);
     this.state.roomCode = this.roomId;
     this.state.started = false;
+    this.state.scriptoriumComplete = false;
+    this.state.echoPlatesComplete = false;
+    this.state.townChorusComplete = false;
     this.state.completedStations = 0;
 
     this.movementMeta = new Map();
