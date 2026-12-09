@@ -39,3 +39,16 @@ jobs:
         run: |
           cd multiplayer-server
           node --input-type=module -e "import('./src/rooms/CoopRoom.js').then(({ CoopRoom }) => { if (typeof CoopRoom !== 'function') process.exit(1); console.log('Co-op room module loaded'); })"
+
+      - name: Run live two-player room smoke test
+        run: |
+          node multiplayer-server/src/main.js > /tmp/wordwardens-multiplayer.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:2567/healthz; then
+              break
+            fi
+            sleep 1
+          done
+          node multiplayer-server/test/smoke.mjs
