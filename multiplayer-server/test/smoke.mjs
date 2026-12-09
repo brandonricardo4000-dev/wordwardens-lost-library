@@ -50,6 +50,12 @@ try {
   hostRoom = await hostClient.create('wordwardens_coop', { displayName: 'Host Warden' });
   guestRoom = await guestClient.joinById(hostRoom.roomId, { displayName: 'Guest Warden' });
 
+  for (const room of [hostRoom, guestRoom]) {
+    room.onMessage('coop:status', () => {});
+    room.onMessage('coop:station', () => {});
+    room.onMessage('coop:error', () => {});
+  }
+
   await waitUntil(() => hostRoom.state?.players?.size === 2, 'two-player room state');
   hostRoom.send('ready', { ready: true });
   guestRoom.send('ready', { ready: true });
