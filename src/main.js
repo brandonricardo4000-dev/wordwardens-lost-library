@@ -27,7 +27,7 @@ const world=new World(scene,(p,id)=>{$('loadFill').style.width=(6+p*55)+'%';$('l
 const multiplayer=new Multiplayer({
  world,
  onState:renderCoop,
- onStatus:message=>{const el=$('coopStatus');if(el)el.textContent=message;},
+ onStatus:message=>{const el=$('coopStatus');if(el)el.textContent=message;if(started&&multiplayer.active)UI.toast(message);},
  onStarted:()=>{applyCoopSpawn();UI.hide('coopScreen');startGame(true);UI.toast('Your team has entered the valley. Find the three marked shared trials.');}
 });
 let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
