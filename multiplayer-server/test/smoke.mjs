@@ -3,6 +3,7 @@ import { Client } from '@colyseus/sdk';
 
 const endpoint = process.env.WORDWARDENS_TEST_URL || 'http://127.0.0.1:2567';
 const timeoutMs = 10000;
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function waitUntil(predicate, label) {
   return new Promise((resolve, reject) => {
@@ -23,6 +24,21 @@ function waitUntil(predicate, label) {
       }
     }, 40);
   });
+}
+
+async function moveTo(room, x, z) {
+  for (let attempt = 0; attempt < 70; attempt += 1) {
+    const player = room.state.players.get(room.sessionId);
+    if (!player) throw new Error('Player disappeared from the room.');
+    if (Math.hypot(player.x - x, player.z - z) <= 5.5) return;
+    room.send('move', { x, z, rotationY: 0 });
+    await delay(90);
+  }
+  const player = room.state.players.get(room.sessionId);
+  assert.ok(
+    player && Math.hypot(player.x - x, player.z - z) <= 5.5,
+    'server should move each client toward the shared Hall of Voices trial',
+  );
 }
 
 const hostClient = new Client(endpoint);
@@ -52,7 +68,28 @@ try {
 
   assert.equal(hostRoom.state.hostSessionId, hostRoom.sessionId);
   assert.equal(hostRoom.state.players.size, 2);
-  console.log('PASS: private invite room, two-player state sync, readiness and host launch.');
+
+  await Promise.all([
+    moveTo(hostRoom, 0, -13),
+    moveTo(guestRoom, 0, -13),
+  ]);
+  await waitUntil(() => {
+    const host = hostRoom.state.players.get(hostRoom.sessionId);
+    const guest = hostRoom.state.players.get(guestRoom.sessionId);
+    return host && guest &&
+      Math.hypot(host.x, host.z + 13) <= 5.5 &&
+      Math.hypot(guest.x, guest.z + 13) <= 5.5;
+  }, 'both wardens reaching the Hall of Voices');
+
+  hostRoom.send('activateStation', { stationId: 'town_chorus' });
+  await delay(150);
+  assert.equal(hostRoom.state.townChorusComplete, false, 'one player must not complete a shared trial alone');
+
+  guestRoom.send('activateStation', { stationId: 'town_chorus' });
+  await waitUntil(() => hostRoom.state.townChorusComplete === true, 'second witness completing the shared trial');
+  await waitUntil(() => guestRoom.state.townChorusComplete === true, 'shared trial result replicating to guest');
+
+  console.log('PASS: private invite room, two-player state sync, readiness, host launch, server-validated movement and cooperative shared-trial completion.');
 } finally {
   if (guestRoom) await guestRoom.leave().catch(() => {});
   if (hostRoom) await hostRoom.leave().catch(() => {});
