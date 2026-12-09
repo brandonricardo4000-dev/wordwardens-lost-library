@@ -271,9 +271,13 @@ export class World{
    ['letter','Mira’s torn letter',-18,14,'Mira’s letter','A torn page is tucked beneath the roots. “The first seal is not found by rushing into darkness. Remember who walks with you.”'],
    ['miller','The miller’s note',-31,-2,'A miller’s warning','A note is pinned to the windmill door: “Test every whisper against the Word. A lie can sound like wisdom when fear is loud.”'],
    ['tablet','The scriptorium tablet',-48,28,'The scriptorium tablet','The stone reads: “All scripture is given by inspiration of God…” A question is carved beneath it: what is Scripture profitable for?'],
-   ['journal','The miner’s journal',26,-18,'A miner’s journal','“When the tunnel darkened, I remembered that neither death, nor life, nor any creature can separate us from God’s love.”']
+   ['journal','The miner’s journal',26,-18,'A miner’s journal','“When the tunnel darkened, I remembered that neither death, nor life, nor any creature can separate us from God’s love.”'],
+   ['coop-scriptorium','The Scriptorium Accord',-49,31,'Scriptorium Accord','A shared Scripture trial. Two wardens must compare the evidence and activate the reading stand together.','scriptorium_witness',null],
+   ['coop-grove-west','The western Echo Plate',-57,-30,'Western Echo Plate','Stand on this plate and activate it. A different teammate must answer from the eastern plate.','grove_echo','west'],
+   ['coop-grove-east','The eastern Echo Plate',-49,-30,'Eastern Echo Plate','Stand on this plate and activate it. A different teammate must answer from the western plate.','grove_echo','east'],
+   ['coop-town','The Hall of Voices',0,-13,'Hall of Voices','A shared reading trial. Two wardens must bring their witness to the hall.','town_chorus',null]
   ];
-  defs.forEach((d,i)=>{const marker=this.marker(d[2],d[3],i===0?0xe6c27b:0x75bfb0);this.markers.push({id:d[0],name:d[1],x:d[2],z:d[3],title:d[4],text:d[5],marker,visited:false});});
+  defs.forEach((d,i)=>{const marker=this.marker(d[2],d[3],i===0?0xe6c27b:0x75bfb0);this.markers.push({id:d[0],name:d[1],x:d[2],z:d[3],title:d[4],text:d[5],coopStation:d[6]||null,plate:d[7]||null,marker,visited:false});});
  }
  marker(x,z,color=0xd8b873){
   // Discoveries are physical ground-level waypoints, not floating UFO-like icons.
