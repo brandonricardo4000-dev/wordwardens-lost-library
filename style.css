@@ -133,3 +133,47 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 .start .ghost:hover{border-color:#e9dcb8aa;color:var(--gold2)}
 .high-contrast-ui .match-item{background:#fdf5de!important;color:#142126!important;border-color:#fff1c6!important}
 .reduced-ui-motion .match-item,.reduced-ui-motion .shake,.reduced-ui-motion #xpBar.xp-levelup{animation:none!important;transition:none!important}
+
+
+/* Private cooperative expedition */
+.coop-hud{pointer-events:none;position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;gap:5px;max-width:270px;padding:10px 13px;border:1px solid #d6ba8055;border-radius:11px;background:#101c22e8;backdrop-filter:blur(12px);box-shadow:0 8px 24px #0005;font-size:9px;color:#e9dec8}
+.coop-hud>b{font:700 9px Cinzel,serif;letter-spacing:.16em;color:var(--gold2)}
+.coop-hud span{color:#bdc9c0;line-height:1.4}
+.coop-panel{width:min(680px,95vw)!important;max-height:90vh!important}
+.coop-panel>p{margin:0 0 17px;max-width:570px}
+.coop-form{display:grid;gap:6px;margin:14px 0}
+.coop-form label,.coop-invite>span,.coop-section-title{font-size:9px;font-weight:800;letter-spacing:.14em;color:#816538}
+.coop-form input,.coop-join input,.coop-invite input{width:100%;min-width:0;border:1px solid #9f895e88;border-radius:8px;background:#fff9e9;color:#2e3d40;padding:11px 12px;font:600 12px 'DM Sans',sans-serif;outline-offset:2px}
+.coop-actions{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
+.coop-actions>button,.coop-join button,.coop-footer button:not(.gold),.coop-invite button{padding:11px 14px;border:1px solid #9f895e99;border-radius:8px;background:#283c3c;color:#f2e5c9;font-size:9px;font-weight:800;letter-spacing:.08em}
+.coop-actions>button{background:#385d52;border-color:#779b7c}
+.coop-join{display:flex;gap:8px;flex:1;min-width:230px}
+.coop-join input{flex:1}
+.coop-join button{background:#293d45}
+.coop-invite{display:grid;gap:7px;margin-top:15px;padding:12px;border:1px dashed #9a8156aa;border-radius:10px;background:#fff4dc66}
+.coop-invite>div{display:flex;gap:8px}
+.coop-invite input{font:700 11px ui-monospace,monospace;letter-spacing:.05em}
+.coop-invite button{min-width:76px}
+.coop-roster-wrap,.coop-trials{margin-top:17px}
+.coop-section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.coop-section-title span{font-size:8px;color:#887b62}
+.coop-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.coop-player{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid #a58e6355;border-radius:8px;background:#fff8e7;color:#35454a;min-width:0}
+.coop-player>span:first-child{font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coop-player small{display:block;margin-top:3px;color:#7c8076;font-size:8px;font-weight:600;letter-spacing:.06em}
+.coop-player .coop-ready-tag{flex:none;color:#55775d;font-size:8px;font-weight:800;letter-spacing:.06em}
+.coop-player .coop-not-ready{color:#9b7041}
+.coop-empty{grid-column:1/-1;margin:0;padding:14px;border:1px dashed #a58e6380;border-radius:8px;text-align:center;color:#82785f;font-size:11px}
+.coop-trial-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.coop-trial-list>div{display:flex;align-items:flex-start;gap:8px;padding:10px 9px;border:1px solid #a58e6355;border-radius:8px;background:#fff8e7;min-width:0}
+.coop-trial-list i{flex:none;width:11px;height:11px;margin-top:2px;border:1px solid #a48b5d;border-radius:50%;background:#d6c9aa}
+.coop-trial-list i.complete{background:#5a976b;border-color:#477d57;box-shadow:0 0 0 3px #5a976b22}
+.coop-trial-list b{display:block;font-size:9px;line-height:1.35;color:#3c4d4e}
+.coop-trial-list small{display:block;margin-top:4px;font-size:8px;line-height:1.4;color:#7d7e72}
+.coop-status{min-height:38px;margin-top:15px;padding:10px 12px;border-left:2px solid #b38e4b;border-radius:0 7px 7px 0;background:#eee1c6;color:#58615a;font-size:10px;line-height:1.5}
+.coop-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;padding-top:13px;border-top:1px solid #8b75483f}
+.coop-footer>div{display:flex;gap:8px}
+.coop-footer .gold{margin:0;min-width:175px;padding:11px 13px;font-size:9px}
+.coop-panel button:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.65)}
+.coop-panel button:not(:disabled):hover{filter:brightness(1.12);border-color:#b28d4b}
+@media(max-width:700px){.coop-trial-list{grid-template-columns:1fr}.coop-roster{grid-template-columns:1fr}.coop-footer{align-items:stretch;flex-direction:column}.coop-footer>div{display:grid;grid-template-columns:1fr 1.4fr}.coop-footer>div button{min-width:0!important}.coop-hud{left:9px;bottom:150px;max-width:190px;padding:8px 10px;font-size:8px}.coop-join{min-width:100%}}
