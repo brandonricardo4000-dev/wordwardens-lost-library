@@ -109,8 +109,9 @@ function addInstancedVegetation(world){
     {x:3,z:44,rx:25,rz:13,count:18,minScale:.7,maxScale:1.1}
   ];
   for(const zone of zones){
+    const targetCount=Math.round(zone.count*(world.lowPower ? .72 : 1));
     let added=0,attempts=0;
-    while(added<zone.count&&attempts<zone.count*15){
+    while(added<targetCount&&attempts<targetCount*15){
       attempts++;
       const x=zone.x+(rand()-.5)*zone.rx*2,z=zone.z+(rand()-.5)*zone.rz*2;
       if(insideTown(x,z)||nearTrail(x,z,5.2))continue;
