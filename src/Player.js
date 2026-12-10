@@ -339,15 +339,25 @@ export class Player{
   const ix=THREE.MathUtils.clamp(keyX+touchState.x+pad.x,-1,1);
   const iz=THREE.MathUtils.clamp(keyY+touchState.y+pad.y,-1,1);
   const input=new THREE.Vector3().addScaledVector(r,ix).addScaledVector(f,iz);
-  if(input.lengthSq()>1)input.normalize();
+  const inputLength=input.length();
+  if(inputLength<.12)input.set(0,0,0);
+  else{
+   const strength=THREE.MathUtils.clamp((inputLength-.12)/.88,0,1);
+   input.normalize().multiplyScalar(strength);
+  }
   this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight')||touchState.sprint||pad.sprint;
-  const speed=this.sprinting?8.4:5.1;
-  const target=input.clone().multiplyScalar(speed);
+  const maxSpeed=this.sprinting?8.4:5.1;
+  const target=input.clone().multiplyScalar(maxSpeed);
   const accelerating=input.lengthSq()>.001;
-  const response=this.grounded?(accelerating?25:30):(accelerating?7:2.5);
-  const blend=1-Math.exp(-response*dt);
-  this.velocity.x=THREE.MathUtils.lerp(this.velocity.x,target.x,blend);
-  this.velocity.z=THREE.MathUtils.lerp(this.velocity.z,target.z,blend);
+  const acceleration=this.grounded
+   ?(accelerating?(this.sprinting?15.5:12.5):13.5)
+   :(accelerating?3.4:.75);
+  const velocityChange=new THREE.Vector3(
+   target.x-this.velocity.x,0,target.z-this.velocity.z
+  );
+  const maxChange=acceleration*dt;
+  if(velocityChange.length()>maxChange)velocityChange.setLength(maxChange);
+  this.velocity.add(velocityChange);
   const wasGrounded=this.grounded;
   const jumpHeld=keys.has('Space')||touchState.jump||pad.jump;
   if(wasGrounded)this.coyoteTimer=.12;else this.coyoteTimer=Math.max(0,this.coyoteTimer-dt);
@@ -375,19 +385,38 @@ export class Player{
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.physics.step();
 
+  const horizontalSpeed=Math.hypot(this.velocity.x,this.velocity.z);
   const moved=Math.hypot(actual.x,actual.z);
-  this.moving=this.grounded&&input.lengthSq()>.01&&moved>.0005;
+  this.moving=this.grounded&&horizontalSpeed>.14&&moved>.0001;
+  let turnAmount=0;
   if(this.actor){
    this.syncActorToPlayer();
-   if(!this.grounded)this.actor.play('jump');
-   else if(this.moving){
+   if(horizontalSpeed>.12){
     const wantedYaw=Math.atan2(this.velocity.x,this.velocity.z);
     const yawDelta=THREE.MathUtils.euclideanModulo(
      wantedYaw-this.actor.group.rotation.y+Math.PI,Math.PI*2
     )-Math.PI;
-    this.actor.group.rotation.y+=yawDelta*(1-Math.exp(-18*dt));
-    this.actor.play(this.sprinting?'run':'walk');
-   }else this.actor.play('idle');
+    const turnRate=THREE.MathUtils.clamp(4.8+horizontalSpeed*.72,5.5,10.5);
+    const turnStep=THREE.MathUtils.clamp(yawDelta,-turnRate*dt,turnRate*dt);
+    this.actor.group.rotation.y+=turnStep;
+    turnAmount=THREE.MathUtils.clamp(turnStep/Math.max(.001,turnRate*dt),-1,1);
+   }
+  }
+  if(this.grounded&&this.wasAirborne){
+   this.landingPulse=1;
+   this.wasAirborne=false;
+  }
+  if(!this.grounded)this.wasAirborne=true;
+  this.landingPulse=Math.max(0,(this.landingPulse||0)-dt*4.2);
+  if(this.actor){
+   this.actor.setLocomotion(horizontalSpeed,{
+    grounded:this.grounded,
+    sprinting:this.sprinting,
+    verticalVelocity:this.ySpeed,
+    turn:turnAmount,
+    landing:this.landingPulse,
+    dt
+   });
   }
   this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
