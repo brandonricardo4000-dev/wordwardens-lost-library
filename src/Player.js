@@ -263,7 +263,7 @@ export class Player{
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
-  controls.colliderMeshes=cameraMeshes;
+  controls.colliderMeshes=[]; // Architecture is faded when it blocks the view; do not shove the camera into walls.
   controls.colliderSmoothTime=.08;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
@@ -289,7 +289,8 @@ export class Player{
   this.cameraMeshes=this.controls.colliderMeshes||[];
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
-  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSafeDistance=9.5;
+  this.cameraDesiredPosition=new THREE.Vector3();
+  this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
@@ -441,32 +442,43 @@ export class Player{
   this.updateDiagnostics();
  }
  resolveCameraObstruction(dt){
-  // Keep the camera on the player-facing side of buildings, trees and large props.
+  // Keep the normal third-person distance. Fade only the architecture between
+  // the camera and the player, so roofs/walls never fill the screen.
   this.cameraTarget.set(this.pos.x,this.pos.y+.92,this.pos.z);
   this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-  const desiredDistance=this.cameraDirection.length();
-  if(desiredDistance<.001)return;
-  this.cameraDirection.multiplyScalar(1/desiredDistance);
+  const distance=this.cameraDirection.length();
+  if(distance<.001)return;
+  this.cameraDirection.multiplyScalar(1/distance);
   this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
-  this.cameraRaycaster.far=desiredDistance;
+  this.cameraRaycaster.far=distance;
   const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
-  let safeDistance=desiredDistance;
+  const blocked=new Set();
   for(const hit of hits){
-   if(hit.distance>.08&&hit.distance<safeDistance){
-    safeDistance=Math.max(1.55,hit.distance-.48);
-    break;
+   const mesh=hit.object;
+   if(!mesh?.isMesh||!mesh.material)continue;
+   blocked.add(mesh);
+  }
+  for(const mesh of this.cameraOccluded){
+   if(blocked.has(mesh))continue;
+   const cached=this.cameraMaterialCache.get(mesh);
+   if(cached){
+    if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>{const old=cached[i];if(old){mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;}});
+    else{mesh.material.opacity=cached.opacity;mesh.material.transparent=cached.transparent;mesh.material.depthWrite=cached.depthWrite;mesh.material.side=cached.side;mesh.material.needsUpdate=true;}
    }
   }
-  if(safeDistance<desiredDistance-.02){
-   this.cameraSafeDistance=Math.min(this.cameraSafeDistance,safeDistance);
-  }else{
-   this.cameraSafeDistance=THREE.MathUtils.damp(this.cameraSafeDistance,desiredDistance,3.2,dt);
+  for(const mesh of blocked){
+   if(!this.cameraMaterialCache.has(mesh)){
+    const save=mat=>({opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,side:mat.side});
+    this.cameraMaterialCache.set(mesh,Array.isArray(mesh.material)?mesh.material.map(save):save(mesh.material));
+    // Clone to avoid fading every object that shares the same material.
+    mesh.material=Array.isArray(mesh.material)?mesh.material.map(mat=>mat.clone()):mesh.material.clone();
+   }
+   const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+   for(const mat of mats){mat.transparent=true;mat.opacity=.14;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
   }
-  if(Math.abs(this.cameraSafeDistance-desiredDistance)>.035){
-   this.cameraDesiredPosition.copy(this.cameraTarget).addScaledVector(this.cameraDirection,this.cameraSafeDistance);
-   this.controls.setPosition(this.cameraDesiredPosition.x,this.cameraDesiredPosition.y,this.cameraDesiredPosition.z,false);
-  }
+  this.cameraOccluded=blocked;
  }
+
  get position(){return this.pos;}
  dispose(){this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
 }
