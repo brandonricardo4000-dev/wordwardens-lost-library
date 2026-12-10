@@ -153,7 +153,7 @@ function addInstancedVegetation(world){
 
   // A single instanced grass batch makes the Windmill Fields visibly different
   // without adding hundreds of individual draw calls.
-  const grassCount=840,grass=new THREE.InstancedMesh(
+  const grassCount=world.lowPower?420:840,grass=new THREE.InstancedMesh(
     new THREE.ConeGeometry(.075,.62,4),
     new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),grassCount
   );
