@@ -167,14 +167,14 @@ export function createGameplayV8(options) {
     if (kind === 'guardian') {
       resources.fragments += 2; resources.materials += 2; resources.knowledge += 1;
       if (source === 'deceit' || source === 'despair') resources.scrolls += 1;
-    } else if (kind === 'boss') {
-      resources.fragments += 8; resources.materials += 8; resources.relics += 2; resources.scrolls += 3; resources.knowledge += 5;
       const unlockByGuardian = { fear: 'breastplate', deceit: 'helmet', pride: 'boots', despair: 'shield' };
       const unlockId = unlockByGuardian[source];
       if (unlockId && !progress.unlocked[unlockId]) {
         progress.unlocked[unlockId] = true;
         toast(ARMOUR.find(item => item.id === unlockId).name + ' discovered and added to your Armoury.');
       }
+    } else if (kind === 'boss') {
+      resources.fragments += 8; resources.materials += 8; resources.relics += 2; resources.scrolls += 3; resources.knowledge += 5;
     } else {
       resources.materials += 1; resources.knowledge += 1;
     }
