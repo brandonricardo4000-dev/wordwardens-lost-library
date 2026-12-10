@@ -606,7 +606,7 @@ export function createGameplayV8(options) {
       enemySyncTimer -= dt;
       if (enemySyncTimer <= 0) {
         enemySyncTimer = 0.14;
-        multiplayer.syncEnemyPositions(enemyRuntime.map(enemy => ({ id: enemy.definition.id, x: enemy.actor.group.position.x, z: enemy.actor.group.position.z, rotationY: enemy.actor.group.rotation.y, state: enemy.state })));
+        multiplayer.syncEnemyPositions(enemyRuntime.map(enemy => ({ id: enemy.definition.id, x: enemy.actor.group.position.x, z: enemy.actor.group.position.z, rotationY: enemy.actor.group.rotation.y, state: enemy.state, phase: enemy.phase || 1 })));
       }
     }
     const nearest = findTarget(13);
@@ -658,6 +658,7 @@ export function createGameplayV8(options) {
         if (Number.isFinite(record.x) && Number.isFinite(record.z)) enemy.actor.group.position.set(record.x, enemy.actor.group.position.y, record.z);
         if (Number.isFinite(record.rotationY)) enemy.actor.group.rotation.y = record.rotationY;
         if (record.state) enemy.state = record.state;
+        if (Number.isInteger(record.phase)) enemy.phase = record.phase;
         if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
       }
     },
