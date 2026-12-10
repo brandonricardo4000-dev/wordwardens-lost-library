@@ -266,7 +266,7 @@ export class Player{
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
-  controls.colliderMeshes=[]; // Architecture is faded when it blocks the view; do not shove the camera into walls.
+  controls.colliderMeshes=cameraMeshes; // Keep the actual world occluders attached to the player camera.
   controls.colliderSmoothTime=.08;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
@@ -284,12 +284,13 @@ export class Player{
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>keys.clear());
   installTouchControls();
-  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,terrainMesh:world?.terrainMesh,spawn});
+  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,cameraMeshes,terrainMesh:world?.terrainMesh,spawn});
  }
  constructor(o){
   Object.assign(this,o);
   this.actor=null;this.pos=new THREE.Vector3(this.spawn.x,this.spawn.y,this.spawn.z);
-  this.cameraMeshes=this.controls.colliderMeshes||[];
+  this.cameraMeshes=this.cameraMeshes||this.controls.colliderMeshes||[];
+  this.cameraCheckTimer=0;
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
   this.cameraDesiredPosition=new THREE.Vector3();
@@ -445,6 +446,9 @@ export class Player{
   this.updateDiagnostics();
  }
  resolveCameraObstruction(dt){
+  this.cameraCheckTimer-=dt;
+  if(this.cameraCheckTimer>0)return;
+  this.cameraCheckTimer=.09;
   // Keep the normal third-person distance. Fade only the architecture between
   // the camera and the player, so roofs/walls never fill the screen.
   this.cameraTarget.set(this.pos.x,this.pos.y+.92,this.pos.z);
