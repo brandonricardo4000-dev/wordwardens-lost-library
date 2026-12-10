@@ -99,6 +99,9 @@ function nearestTarget(){
  for(const n of townCitizens){const np=n.actor.group.position;candidates.push({id:n.id,label:`Speak with ${n.name}`,x:np.x,z:np.z,d:dist(p,np)});}
  if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
  if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
+ // Give a nearby guardian encounter priority so a clue or town NPC cannot steal the interaction.
+ const guardianTarget=candidates.filter(c=>GUARDIANS.some(g=>g.id===c.id)).sort((a,b)=>a.d-b.d)[0];
+ if(guardianTarget&&guardianTarget.d<=5.8)return guardianTarget;
  candidates.sort((a,b)=>a.d-b.d);return candidates[0]?.d<4.2?candidates[0]:null;
 }
 function dialogueOpen(name,text,role){UI.dialogue(name,text,role);paused=true;modalOpen=true;}
@@ -212,10 +215,10 @@ function frame(now){
     const enemy=actors[guardian.id];
     const enemyPosition=enemy?.group.position||guardian;
     const encounterDistance=dist(player.position,enemyPosition);
-    if(encounterDistance>7)guardianAutoEngaged.delete(guardian.id);
-    else if(encounterDistance<=3.85&&!guardianAutoEngaged.has(guardian.id)){
+    if(encounterDistance>8)guardianAutoEngaged.delete(guardian.id);
+    else if(encounterDistance<=5.45&&!guardianAutoEngaged.has(guardian.id)&&!modalOpen){
      guardianAutoEngaged.add(guardian.id);
-     UI.toast(guardian.name+' challenges your understanding of Scripture.');
+     UI.toast(guardian.name+' has reached you. Your Scripture trial begins.');
      interact(guardian.id);
     }
    }
