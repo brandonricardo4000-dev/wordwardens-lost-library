@@ -362,7 +362,6 @@ export function createGameplayV8(options) {
         else enemy.state = 'engagement';
       } else if (enemy.lastSeen) enemy.state = 'search';
       else enemy.state = 'idle';
-      else enemy.state = 'idle';
       if (enemy.state === 'alert' && !enemy.alertShown) {
         enemy.alertShown = true;
         toast(enemy.definition.name + ' has noticed you.');
