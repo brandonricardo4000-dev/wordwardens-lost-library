@@ -54,6 +54,9 @@ try {
     room.onMessage('coop:status', () => {});
     room.onMessage('coop:station', () => {});
     room.onMessage('coop:error', () => {});
+    room.onMessage('combat:error', () => {});
+    room.onMessage('combat:result', () => {});
+    room.onMessage('combat:damage', () => {});
   }
 
   await waitUntil(() => hostRoom.state?.players?.size === 2, 'two-player room state');
@@ -95,7 +98,19 @@ try {
   await waitUntil(() => hostRoom.state.townChorusComplete === true, 'second witness completing the shared trial');
   await waitUntil(() => guestRoom.state.townChorusComplete === true, 'shared trial result replicating to guest');
 
-  console.log('PASS: private invite room, two-player state sync, readiness, host launch, server-validated movement and cooperative shared-trial completion.');
+  assert.ok(hostRoom.state.enemies?.get('fear'), 'co-op room should expose shared enemy health');
+  await moveTo(hostRoom, 28, -23);
+  const fear = hostRoom.state.enemies.get('fear');
+  const initialFearHp = fear.hp;
+  guestRoom.send('combat:attack', { enemyId: 'fear', kind: 'strike' });
+  await delay(180);
+  assert.equal(hostRoom.state.enemies.get('fear').hp, initialFearHp, 'server should reject attacks from outside the enemy engagement area');
+  hostRoom.send('combat:attack', { enemyId: 'fear', kind: 'strike' });
+  await waitUntil(() => hostRoom.state.enemies.get('fear').hp < initialFearHp, 'server-validated enemy damage');
+  hostRoom.send('combat:enemyStrike', { enemyId: 'fear' });
+  await waitUntil(() => hostRoom.state.players.get(hostRoom.sessionId).hp < 100, 'server-validated enemy damage to player');
+
+  console.log('PASS: private invite room, two-player state sync, readiness, host launch, movement, shared trials, server-validated attacks and shared enemy health.');
 } finally {
   if (guestRoom) await guestRoom.leave().catch(() => {});
   if (hostRoom) await hostRoom.leave().catch(() => {});
