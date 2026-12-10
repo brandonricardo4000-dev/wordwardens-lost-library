@@ -87,6 +87,7 @@ export function createGameplayV8(options) {
       ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
       state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
       range: base.id === 'deceit' ? 6.5 : base.id === 'hollow' ? 5 : 2.15,
+      patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0,
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
@@ -516,7 +517,22 @@ export function createGameplayV8(options) {
         actor.setLocomotion(enemy.tier.speed * 0.7, { grounded: true, dt });
       } else { enemy.state = 'idle'; enemy.alertShown = false; actor.setLocomotion(0, { grounded: true, dt }); }
     } else if (enemy.state === 'idle') {
-      actor.setLocomotion(0, { grounded: true, dt });
+      enemy.patrolTimer -= dt;
+      if (enemy.patrolTimer <= 0 || distance(p, enemy.patrolTarget) < 0.35) {
+        const angle = Math.random() * Math.PI * 2, radius = 1.1 + Math.random() * 2.1;
+        enemy.patrolTarget = { x: enemy.definition.x + Math.cos(angle) * radius, z: enemy.definition.z + Math.sin(angle) * radius };
+        enemy.patrolTimer = 2.2 + Math.random() * 2.2;
+      }
+      const dx = enemy.patrolTarget.x - p.x, dz = enemy.patrolTarget.z - p.z, patrolDistance = Math.max(0.001, Math.hypot(dx, dz));
+      if (patrolDistance > 0.35) {
+        const yaw = Math.atan2(dx, dz);
+        const delta = Math.atan2(Math.sin(yaw - actor.group.rotation.y), Math.cos(yaw - actor.group.rotation.y));
+        actor.group.rotation.y += clamp(delta, -3.2 * dt, 3.2 * dt);
+        const speed = 0.72;
+        p.x += dx / patrolDistance * Math.min(patrolDistance, speed * dt);
+        p.z += dz / patrolDistance * Math.min(patrolDistance, speed * dt);
+        actor.setLocomotion(speed, { grounded: true, turn: clamp(delta / Math.max(0.01, 3.2 * dt), -1, 1), dt });
+      } else actor.setLocomotion(0, { grounded: true, dt });
     }
 
     if (d <= enemy.range + 0.35 && enemy.cooldown <= 0 && !enemy.defeated && hasLineOfSight(p, playerPos)) {
