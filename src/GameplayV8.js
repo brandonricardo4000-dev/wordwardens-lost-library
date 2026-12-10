@@ -53,7 +53,7 @@ function ensureProgress(state) {
   state.v8 ||= {};
   const v8 = state.v8;
   v8.resources ||= { fragments: 4, scrolls: 1, relics: 0, materials: 5, knowledge: 0 };
-  v8.energy = clamp(Number(v8.energy) || 100, 0, 100);
+  v8.energy = Number.isFinite(Number(v8.energy)) ? clamp(Number(v8.energy), 0, 100) : 100;
   v8.levels ||= {};
   v8.equipped ||= { helmet: 'helmet', breastplate: 'breastplate', belt: 'belt', boots: 'boots', shield: 'shield', sword: 'sword' };
   v8.abilities ||= { prayer: true, light: false, faith: false, word: true, healing: false, armour: false, wisdom: false, unity: false };
@@ -119,6 +119,8 @@ export function createGameplayV8(options) {
   }
   function rebuildArmourVisual() {
     armourVisual.clear();
+    const mask = ARMOUR.reduce((value, item, index) => value | (progress.equipped[item.slot.toLowerCase()] === item.id ? (1 << index) : 0), 0);
+    multiplayer?.setArmorMask?.(mask);
     const equipped = progress.equipped;
     const metallic = (colour, roughness = 0.38) => new THREE.MeshStandardMaterial({ color: colour, metalness: 0.58, roughness, emissive: colour, emissiveIntensity: 0.055 });
     const add = (geometry, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
@@ -373,13 +375,13 @@ export function createGameplayV8(options) {
   }
 
   function castWord() {
-    if (abilityCooldown > 0 || uiOpen) return;
+    if ((abilityCooldowns.word || 0) > 0 || uiOpen) return;
     const target = findTarget(11);
     if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
     if (!payEnergy(25)) return;
     if (multiplayer?.active) {
       multiplayer.attackEnemy(target.definition.id, 'word');
-      abilityCooldown = 5.5;
+      abilityCooldowns.word = 5.5;
       toast('The Word of Power is committed. The team’s enemy health is being verified.');
       return;
     }
@@ -389,7 +391,7 @@ export function createGameplayV8(options) {
     target.actor.play('hit', true);
     target.state = target.hp <= 0 ? 'defeated' : 'defence';
     target.defenceTimer = target.hp <= 0 ? 0 : 0.7;
-    abilityCooldown = 5.5;
+    abilityCooldowns.word = 5.5;
     if (target.hp <= 0) {
       target.defeated = true;
       toast('The Word has overcome the enemy. Complete the Scripture trial to claim its seal.');
@@ -538,7 +540,6 @@ export function createGameplayV8(options) {
   function update(dt, now = 0) {
     if (uiOpen) return;
     strikeCooldown = Math.max(0, strikeCooldown - dt);
-    abilityCooldown = Math.max(0, abilityCooldown - dt);
     shieldTime = Math.max(0, shieldTime - dt);
     armourTime = Math.max(0, armourTime - dt);
     const wasLightActive = lightTime > 0;
@@ -566,8 +567,9 @@ export function createGameplayV8(options) {
   }
 
   function useShield() {
-    if (abilityCooldown > 0 || !payEnergy(18)) return;
-    shieldTime = 4.5; abilityCooldown = 9;
+    if (!progress.abilities.faith) { toast('Unlock Shield of Faith in the Armoury first.'); return; }
+    if ((abilityCooldowns.faith || 0) > 0 || !payEnergy(18)) return;
+    shieldTime = 4.5; abilityCooldowns.faith = 9;
     toast('Shield of Faith · a brief guard surrounds you.');
   }
 
@@ -582,12 +584,15 @@ export function createGameplayV8(options) {
     if (event.code === 'KeyH') usePrayer();
     if (event.code === 'KeyV') useShield();
     if (event.code === 'KeyI') openInventory();
+    if (event.code === 'KeyL') useAbility('light');
+    if (event.code === 'KeyU') useAbility('unity');
   });
 
   return {
     update, strike, castWord, usePrayer, useShield, openInventory, closeInventory,
     grantReward, getEnemies: () => enemyRuntime, preparePuzzle,
     getStats: totalStats,
+    getArmorMask() { return ARMOUR.reduce((value, item, index) => value | (progress.equipped[item.slot.toLowerCase()] === item.id ? (1 << index) : 0), 0); },
     syncEnemyState(records = []) {
       for (const record of records) {
         const enemy = enemyRuntime.find(item => item.definition.id === record.id);
