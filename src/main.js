@@ -64,8 +64,22 @@ function updateMap(){
   if(waypoint){ctx.strokeStyle='#f5df9c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(waypoint.x),pz(waypoint.z),id==='miniMap'?8:13,0,Math.PI*2);ctx.stroke();}
  }
 }
-function showInteraction(label){$('interactionText').textContent=label;$('interaction').classList.remove('hidden');}
-function hideInteraction(){$('interaction').classList.add('hidden');}
+function showInteraction(target){
+ $('interactionText').textContent=target.label;
+ $('interaction').classList.remove('hidden');
+ const button=$('touchInteract');
+ if(button){
+  const guardian=GUARDIANS.some(g=>g.id===target.id);
+  button.textContent=guardian?'START TRIAL':'TALK / USE';
+  button.setAttribute('aria-label',guardian?'Start Scripture challenge':'Talk or use');
+  button.classList.toggle('challenge-ready',guardian);
+ }
+}
+function hideInteraction(){
+ $('interaction').classList.add('hidden');
+ const button=$('touchInteract');
+ if(button){button.textContent='TALK / USE';button.setAttribute('aria-label','Talk or use');button.classList.remove('challenge-ready');}
+}
 function nearestTarget(){
  const p=player.position,candidates=[];
  if(!state.elderMet)candidates.push({id:'elder',label:'Speak with Elder Asher',x:-1,z:9,d:dist(p,{x:-1,z:9})});
@@ -149,6 +163,7 @@ function updateVitals(){
 }
 function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
 let lastArea='town',targetTimer=0,mapTimer=0;
+const guardianAutoEngaged=new Set();
 
 function updateCitizens(dt){
  for(const n of townCitizens){
@@ -190,7 +205,21 @@ function frame(now){
  const frameTime=Math.max(.001,(now-last)/1000||.016);
  const dt=Math.min(.04,frameTime);last=now;clock+=dt;
  adaptRenderResolution(frameTime);
- if(!paused&&player){player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
+ if(!paused&&player){player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget){
+   showInteraction(currentTarget);
+   const guardian=GUARDIANS.find(g=>g.id===currentTarget.id);
+   if(guardian){
+    const enemy=actors[guardian.id];
+    const enemyPosition=enemy?.group.position||guardian;
+    const encounterDistance=dist(player.position,enemyPosition);
+    if(encounterDistance>7)guardianAutoEngaged.delete(guardian.id);
+    else if(encounterDistance<=3.85&&!guardianAutoEngaged.has(guardian.id)){
+     guardianAutoEngaged.add(guardian.id);
+     UI.toast(guardian.name+' challenges your understanding of Scripture.');
+     interact(guardian.id);
+    }
+   }
+  }else hideInteraction();}}
  world.update(dt,clock,player?.position);
  for(const id in guardianAuras)guardianAuras[id]?.update(dt,clock);
  for(let i=particles.length-1;i>=0;i--){if(!particles[i](dt))particles.splice(i,1);}
