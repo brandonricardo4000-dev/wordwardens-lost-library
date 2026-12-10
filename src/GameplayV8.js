@@ -10,8 +10,8 @@ export const REGION_TIERS = [
 ];
 
 export const ARMOUR = [
-  { id: 'helmet', name: 'Helmet of Salvation', slot: 'HEAD', verse: 'Ephesians 6:17', description: 'Guards vitality and steadies the mind against fear and confusion.', stats: { health: 18, defence: 2 }, ability: 'Salvation Ward', material: 0xc9ad73 },
-  { id: 'breastplate', name: 'Breastplate of Righteousness', slot: 'CHEST', verse: 'Ephesians 6:14', description: 'A steadfast defence against physical harm and corruption.', stats: { defence: 8, health: 8 }, ability: 'Righteous Guard', material: 0x9aa7a0 },
+  { id: 'helmet', name: 'Helmet of Salvation', slot: 'HELMET', verse: 'Ephesians 6:17', description: 'Guards vitality and steadies the mind against fear and confusion.', stats: { health: 18, defence: 2 }, ability: 'Salvation Ward', material: 0xc9ad73 },
+  { id: 'breastplate', name: 'Breastplate of Righteousness', slot: 'BREASTPLATE', verse: 'Ephesians 6:14', description: 'A steadfast defence against physical harm and corruption.', stats: { defence: 8, health: 8 }, ability: 'Righteous Guard', material: 0x9aa7a0 },
   { id: 'belt', name: 'Belt of Truth', slot: 'BELT', verse: 'Ephesians 6:14', description: 'Strengthens discernment and improves the clarity of Scripture clues.', stats: { wisdom: 8, defence: 2 }, ability: 'Clear Witness', material: 0xd6b86e },
   { id: 'boots', name: 'Shoes of the Gospel of Peace', slot: 'BOOTS', verse: 'Ephesians 6:15', description: 'Supports swift, steady movement and measured evasion.', stats: { speed: 0.45, defence: 2 }, ability: 'Peaceful Stride', material: 0x8a9a83 },
   { id: 'shield', name: 'Shield of Faith', slot: 'SHIELD', verse: 'Ephesians 6:16', description: 'Absorbs a portion of incoming harm before the guard is depleted.', stats: { defence: 6, health: 4 }, ability: 'Faith Barrier', material: 0x668d88 },
@@ -98,7 +98,7 @@ export function createGameplayV8(options) {
   }
   function rarity(id) {
     const level = progress.levels[id] || 1;
-    return RARITIES[Math.min(4, Math.floor((level - 1) / 1.25))];
+    return RARITIES[Math.min(4, Math.floor((level - 1) * 1.25))];
   }
   function rebuildArmourVisual() {
     armourVisual.clear();
@@ -245,11 +245,11 @@ export function createGameplayV8(options) {
     const touch = document.querySelector('.touch-buttons');
     if (touch && !document.getElementById('v8StrikeButton')) {
       const actions = document.createElement('div'); actions.className = 'v8-combat-buttons';
-      const strike = makeButton('STRIKE', '', () => strike());
-      strike.id = 'v8StrikeButton';
+      const strikeButton = makeButton('STRIKE', '', () => strike());
+      strikeButton.id = 'v8StrikeButton';
       const word = makeButton('WORD OF POWER', '', () => castWord());
       word.id = 'v8WordButton';
-      actions.append(word, strike); touch.prepend(actions);
+      actions.append(word, strikeButton); touch.prepend(actions);
     }
   }
 
@@ -363,7 +363,6 @@ export function createGameplayV8(options) {
       const home = enemy.definition;
       const dHome = distance(p, home);
       if (dHome > 0.8) {
-        const saved = player.position;
         const away = { x: home.x, z: home.z };
         const dx = away.x - p.x, dz = away.z - p.z, len = Math.max(0.001, Math.hypot(dx, dz));
         const yaw = Math.atan2(dx, dz);
