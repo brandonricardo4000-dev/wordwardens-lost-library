@@ -76,6 +76,8 @@ export class Multiplayer {
       players: [],
       stations: { scriptorium: false, grove: false, town: false },
       completedStations: 0,
+      enemies: [],
+      localHp: 100,
     };
   }
 
@@ -174,6 +176,9 @@ export class Multiplayer {
     room.onMessage('coop:station', (payload) => {
       if (payload?.message) this.onStatus(payload.message);
     });
+    room.onMessage('combat:error', payload => { if (payload?.message) this.onStatus(payload.message); });
+    room.onMessage('combat:status', payload => { if (payload?.message) this.onStatus(payload.message); });
+    room.onMessage('combat:damage', payload => { if (payload?.message) this.onStatus(payload.message); });
     room.onReconnect(() => {
       if (room.reconnectionToken) sessionStorage.setItem(RECONNECT_KEY, room.reconnectionToken);
       this.onStatus('Connection restored. Your team is still together.');
@@ -249,6 +254,8 @@ export class Multiplayer {
       }
     }
 
+    const enemies = [];
+    state.enemies?.forEach((enemy, id) => enemies.push({ id, hp: Number(enemy.hp) || 0, maxHp: Number(enemy.maxHp) || 1, defeated: !!enemy.defeated }));
     const stations = {
       scriptorium: !!state.scriptoriumComplete,
       grove: !!state.echoPlatesComplete,
@@ -266,6 +273,8 @@ export class Multiplayer {
       players: roster,
       stations,
       completedStations,
+      enemies,
+      localHp: Number(localPlayer?.hp) || 100,
     };
 
     const wasStarted = this.snapshot.started;
@@ -279,6 +288,8 @@ export class Multiplayer {
       allReady: snapshot.allReady,
       players: roster.map(({ id, displayName, ready, connected, host }) => ({ id, displayName, ready, connected, host })),
       stations,
+      enemies,
+      localHp: snapshot.localHp,
     });
     if (signature !== this.uiSignature) {
       this.uiSignature = signature;
@@ -348,6 +359,18 @@ export class Multiplayer {
         dt,
       });
     }
+  }
+
+  attackEnemy(enemyId, kind) {
+    if (!this.room || !this.snapshot.started) return false;
+    this.room.send('combat:attack', { enemyId, kind });
+    return true;
+  }
+
+  enemyStrike(enemyId) {
+    if (!this.room || !this.snapshot.started) return false;
+    this.room.send('combat:enemyStrike', { enemyId });
+    return true;
   }
 
   setReady(ready) {
