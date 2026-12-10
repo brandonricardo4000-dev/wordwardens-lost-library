@@ -69,8 +69,8 @@ export function createGameplayV8(options) {
     const savedHp = progress.enemyHealth[base.id];
     return {
       ...entry, tier, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
-      state: 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
-      lastSeen: null, attackWindup: 0, defeated: false, alertShown: false,
+      state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
+      lastSeen: null, attackWindup: 0, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
   });
@@ -305,8 +305,21 @@ export function createGameplayV8(options) {
     status.textContent = enemy.definition.name + ' · ' + enemy.tier.label + ' · ' + Math.ceil(enemy.hp) + ' / ' + enemy.maxHp;
   }
 
-  function steer(enemy, dt) {
-    const actor = enemy.actor, p = actor.group.position, target = player.position;
+  function hasLineOfSight(from, to) {
+    const dx = to.x - from.x, dz = to.z - from.z;
+    for (const obstacle of world.collisionVolumes || []) {
+      if ((obstacle.hy || 0) < 0.75) continue;
+      const steps = Math.max(3, Math.ceil(Math.hypot(dx, dz) / 2.2));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps, x = from.x + dx * t, z = from.z + dz * t;
+        if (Math.abs(x - obstacle.x) < (obstacle.hx || 0.5) + 0.12 && Math.abs(z - obstacle.z) < (obstacle.hz || 0.5) + 0.12) return false;
+      }
+    }
+    return true;
+  }
+
+  function steer(enemy, dt, target = player.position) {
+    const actor = enemy.actor, p = actor.group.position;
     const dx = target.x - p.x, dz = target.z - p.z;
     const length = Math.max(0.001, Math.hypot(dx, dz));
     let sx = dx / length, sz = dz / length;
@@ -342,13 +355,13 @@ export function createGameplayV8(options) {
     const d = distance(p, playerPos);
     if (enemy.think <= 0) {
       enemy.think = lowPower ? 0.22 : 0.14;
-      if (d <= enemy.tier.detection) {
+      if (d <= enemy.tier.detection && hasLineOfSight(p, playerPos)) {
         enemy.lastSeen = { x: playerPos.x, z: playerPos.z };
         if (enemy.state === 'idle') enemy.state = 'alert';
         else if (d > 2.5) enemy.state = 'pursuit';
         else enemy.state = 'engagement';
-      } else if (enemy.lastSeen && distance(p, enemy.lastSeen) > 2.5) enemy.state = 'search';
-      else if (enemy.lastSeen) { enemy.lastSeen = null; enemy.state = 'return'; }
+      } else if (enemy.lastSeen) enemy.state = 'search';
+      else enemy.state = 'idle';
       else enemy.state = 'idle';
       if (enemy.state === 'alert' && !enemy.alertShown) {
         enemy.alertShown = true;
@@ -358,7 +371,7 @@ export function createGameplayV8(options) {
     if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
       const goal = enemy.state === 'search' && enemy.lastSeen ? enemy.lastSeen : playerPos;
       if (enemy.state === 'search' && distance(p, goal) < 1.3) { enemy.lastSeen = null; enemy.state = 'return'; }
-      else steer(enemy, dt);
+      else steer(enemy, dt, goal);
     } else if (enemy.state === 'return') {
       const home = enemy.definition;
       const dHome = distance(p, home);
