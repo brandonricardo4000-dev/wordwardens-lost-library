@@ -87,7 +87,7 @@ export function createGameplayV8(options) {
       ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
       state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
       range: base.id === 'deceit' ? 6.5 : base.id === 'hollow' ? 5 : 2.15,
-      patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0,
+      patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 },
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
@@ -436,28 +436,24 @@ export function createGameplayV8(options) {
     const dx = target.x - p.x, dz = target.z - p.z;
     const length = Math.max(0.001, Math.hypot(dx, dz));
     let sx = dx / length, sz = dz / length;
-    // Cheap repulsion from authored static collision volumes. This runs only on AI think ticks.
+    // Static obstacle repulsion is recalculated on the AI think interval, not every frame.
     for (const obstacle of world.collisionVolumes || []) {
       const ox = p.x - obstacle.x, oz = p.z - obstacle.z;
       const rx = (obstacle.hx || 0.5) + 1.0, rz = (obstacle.hz || 0.5) + 1.0;
       if (Math.abs(ox) < rx && Math.abs(oz) < rz) {
         const px = ox / Math.max(0.15, rx), pz = oz / Math.max(0.15, rz);
         const push = Math.max(0, 1 - Math.hypot(px, pz)) * 1.65;
-        sx += (px || (Math.random() - 0.5) * 0.2) * push;
-        sz += (pz || (Math.random() - 0.5) * 0.2) * push;
+        sx += (px || 0.08) * push;
+        sz += (pz || -0.08) * push;
       }
     }
     const steerLength = Math.max(0.001, Math.hypot(sx, sz));
     sx /= steerLength; sz /= steerLength;
+    enemy.moveDirection.x = sx;
+    enemy.moveDirection.z = sz;
     const desiredYaw = Math.atan2(sx, sz);
     const yawDelta = Math.atan2(Math.sin(desiredYaw - actor.group.rotation.y), Math.cos(desiredYaw - actor.group.rotation.y));
     actor.group.rotation.y += clamp(yawDelta, -4.2 * dt, 4.2 * dt);
-    const speed = enemy.tier.speed * (enemy.definition.id === 'hollow' ? 0.88 : 1);
-    const move = Math.min(length - enemy.range, speed * dt);
-    if (move > 0) {
-      p.x += sx * move; p.z += sz * move;
-      actor.setLocomotion(speed, { grounded: true, sprinting: speed > 2.6, turn: clamp(yawDelta / Math.max(0.01, 4.2 * dt), -1, 1), dt });
-    } else actor.setLocomotion(0, { grounded: true, dt });
   }
 
   function getEnemyTarget(enemy) {
@@ -478,6 +474,7 @@ export function createGameplayV8(options) {
     if (!actor.group.visible || enemy.defeated) return;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     enemy.defenceTimer = Math.max(0, enemy.defenceTimer - dt);
+    enemy.steerTimer -= dt;
     enemy.think -= dt;
     const d = distance(p, playerPos);
     if (enemy.definition.id === 'hollow') {
@@ -517,7 +514,15 @@ export function createGameplayV8(options) {
     } else if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
       const goal = enemy.state === 'search' && enemy.lastSeen ? enemy.lastSeen : playerPos;
       if (enemy.state === 'search' && distance(p, goal) < 1.3) { enemy.lastSeen = null; enemy.state = 'return'; }
-      else steer(enemy, dt, goal);
+      else {
+        if (enemy.steerTimer <= 0) { enemy.steerTimer = lowPower ? 0.24 : 0.14; steer(enemy, enemy.steerTimer, goal); }
+        const speed = enemy.tier.speed * (enemy.definition.id === 'hollow' ? 0.88 : 1);
+        const stopDistance = enemy.state === 'search' ? 1.1 : enemy.range;
+        const remaining = distance(p, goal);
+        const move = Math.min(Math.max(0, remaining - stopDistance), speed * dt);
+        p.x += enemy.moveDirection.x * move; p.z += enemy.moveDirection.z * move;
+        actor.setLocomotion(move / Math.max(dt, 0.001), { grounded: true, sprinting: speed > 2.6, dt });
+      }
     } else if (enemy.state === 'return') {
       const home = enemy.definition;
       const dHome = distance(p, home);
