@@ -280,6 +280,7 @@ export class Player{
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
   this.grounded=false;this.moving=false;this.sprinting=false;this.resetQueued=false;
   this.coyoteTimer=0;this.jumpBufferTimer=0;this.hasLeftGround=false;
+  this.wasAirborne=false;this.landingPulse=0;
   this.onJump=null;this.onLand=null;
  }
  installDiagnostics(){
@@ -320,6 +321,7 @@ export class Player{
   this.pos.set(this.spawn.x,this.spawn.y,this.spawn.z);
   this.velocity.set(0,0,0);this.ySpeed=0;this.grounded=false;
   this.coyoteTimer=0;this.jumpBufferTimer=0;this.jumpQueued=false;this.hasLeftGround=false;
+  this.wasAirborne=false;this.landingPulse=0;
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.controls.setLookAt(
