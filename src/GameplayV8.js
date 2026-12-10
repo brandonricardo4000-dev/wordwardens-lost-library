@@ -86,6 +86,7 @@ export function createGameplayV8(options) {
     return {
       ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
       state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
+      range: base.id === 'deceit' ? 6.5 : base.id === 'hollow' ? 5 : 2.15,
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
@@ -450,7 +451,7 @@ export function createGameplayV8(options) {
     const yawDelta = Math.atan2(Math.sin(desiredYaw - actor.group.rotation.y), Math.cos(desiredYaw - actor.group.rotation.y));
     actor.group.rotation.y += clamp(yawDelta, -4.2 * dt, 4.2 * dt);
     const speed = enemy.tier.speed * (enemy.definition.id === 'hollow' ? 0.88 : 1);
-    const move = Math.min(length - 2.15, speed * dt);
+    const move = Math.min(length - enemy.range, speed * dt);
     if (move > 0) {
       p.x += sx * move; p.z += sz * move;
       actor.setLocomotion(speed, { grounded: true, sprinting: speed > 2.6, turn: clamp(yawDelta / Math.max(0.01, 4.2 * dt), -1, 1), dt });
@@ -471,6 +472,7 @@ export function createGameplayV8(options) {
         enemy.tier.speed = REGION_TIERS[5].speed * (phase === 3 ? 1.2 : phase === 2 ? 1.08 : 1);
         enemy.tier.damage = REGION_TIERS[5].damage * (phase === 3 ? 1.22 : phase === 2 ? 1.1 : 1);
         enemy.tier.cooldown = REGION_TIERS[5].cooldown * (phase === 3 ? 0.78 : phase === 2 ? 0.9 : 1);
+        enemy.range = phase === 3 ? 7 : phase === 2 ? 6 : 5;
         toast('The Hollow King enters phase ' + phase + '. Watch his movements.');
       }
     }
@@ -517,11 +519,12 @@ export function createGameplayV8(options) {
       actor.setLocomotion(0, { grounded: true, dt });
     }
 
-    if (d <= 2.5 && enemy.cooldown <= 0 && !enemy.defeated && hasLineOfSight(p, playerPos)) {
+    if (d <= enemy.range + 0.35 && enemy.cooldown <= 0 && !enemy.defeated && hasLineOfSight(p, playerPos)) {
       enemy.attackWindup += dt;
       if (enemy.attackWindup >= 0.38) {
         enemy.attackWindup = 0;
         enemy.cooldown = enemy.tier.cooldown;
+        actor.play('attack', true);
         const damage = Math.max(2, Math.round((enemy.definition.id === 'hollow' ? 13 : 7) * enemy.tier.damage - totalStats().defence * 0.35));
         if (multiplayer?.active) {
           multiplayer.enemyStrike(enemy.definition.id);
