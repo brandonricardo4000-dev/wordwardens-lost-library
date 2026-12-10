@@ -87,7 +87,7 @@ export function createGameplayV8(options) {
       ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
       state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
       range: base.id === 'deceit' ? 6.5 : base.id === 'hollow' ? 5 : 2.15,
-      patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 },
+      patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 }, networkTarget: { x: base.x, z: base.z, rotationY: 0 },
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
@@ -602,6 +602,18 @@ export function createGameplayV8(options) {
     prayerCooldown = Math.max(0, prayerCooldown - dt);
     for (const key of Object.keys(abilityCooldowns)) abilityCooldowns[key] = Math.max(0, abilityCooldowns[key] - dt);
     if (multiplayer?.active && !multiplayer.snapshot.isHost) {
+      const alpha = 1 - Math.exp(-13 * dt);
+      for (const enemy of enemyRuntime) {
+        if (!enemy.actor.group.visible || !enemy.networkTarget) continue;
+        const p = enemy.actor.group.position, previousX = p.x, previousZ = p.z;
+        p.x += (enemy.networkTarget.x - p.x) * alpha;
+        p.z += (enemy.networkTarget.z - p.z) * alpha;
+        const yawDelta = Math.atan2(Math.sin(enemy.networkTarget.rotationY - enemy.actor.group.rotation.y), Math.cos(enemy.networkTarget.rotationY - enemy.actor.group.rotation.y));
+        const turnStep = clamp(yawDelta, -6.8 * dt, 6.8 * dt);
+        enemy.actor.group.rotation.y += turnStep;
+        const speed = Math.hypot(p.x - previousX, p.z - previousZ) / Math.max(dt, 0.001);
+        enemy.actor.setLocomotion(speed, { grounded: true, sprinting: speed > 2.6, turn: clamp(turnStep / Math.max(0.01, 6.8 * dt), -1, 1), dt });
+      }
       const nearestRemote = findTarget(13);
       if (status && nearestRemote) renderEnemyStatus(nearestRemote);
       return;
@@ -660,11 +672,12 @@ export function createGameplayV8(options) {
         if (!enemy) continue;
         enemy.hp = clamp(Number(record.hp) || 0, 0, Number(record.maxHp) || enemy.maxHp);
         enemy.maxHp = Number(record.maxHp) || enemy.maxHp;
-        if (Number.isFinite(record.x) && Number.isFinite(record.z)) enemy.actor.group.position.set(record.x, enemy.actor.group.position.y, record.z);
-        if (Number.isFinite(record.rotationY)) enemy.actor.group.rotation.y = record.rotationY;
+        if (Number.isFinite(record.x) && Number.isFinite(record.z)) enemy.networkTarget.x = record.x, enemy.networkTarget.z = record.z;
+        if (Number.isFinite(record.rotationY)) enemy.networkTarget.rotationY = record.rotationY;
         if (record.state) enemy.state = record.state;
         if (Number.isInteger(record.phase)) enemy.phase = record.phase;
-        if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
+        if ((record.defeated || enemy.hp <= 0) && !enemy.defeated) { enemy.defeated = true; enemy.state = 'defeated'; enemy.actor.play('death', true); }
+        else if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
       }
     },
     dispose() { armourVisual.parent?.remove(armourVisual); overlay?.remove(); status?.remove(); }
