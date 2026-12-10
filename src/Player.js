@@ -487,5 +487,11 @@ export class Player{
  }
 
  get position(){return this.pos;}
- dispose(){this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
+ dispose(){
+  for(const mesh of this.cameraOccluded){
+   const cached=this.cameraMaterialCache.get(mesh);if(!cached)continue;
+   const restore=(mat,old)=>{if(!mat||!old)return;mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;};
+   if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>restore(mat,cached[i]));else restore(mesh.material,cached);
+  }
+  this.cameraOccluded.clear();this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
 }
