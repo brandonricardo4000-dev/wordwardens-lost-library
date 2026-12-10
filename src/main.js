@@ -226,7 +226,7 @@ async function init(){
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;else guardianAuras[g.id]=addGuardianAura(scene,g.x,g.z,g.color);actors[g.id]=actor;enemyActors.push(actor);}
   bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
-  gameplay=createGameplayV8({scene,player,state,enemies:[...GUARDIANS.map(definition=>({definition,actor:actors[definition.id]})),{definition:{id:'hollow',name:'THE HOLLOW KING',x:54,z:-8},actor:bossActor}],world,save,updateVitals,toast:UI.toast,isPlaying:()=>started&&!paused,setPaused:value=>{paused=value;modalOpen=value;},lowPower:renderProfile.constrained});
+  gameplay=createGameplayV8({scene,player,state,enemies:[...GUARDIANS.map(definition=>({definition,actor:actors[definition.id]})),{definition:{id:'hollow',name:'THE HOLLOW KING',x:54,z:-8},actor:bossActor}],world,save,updateVitals,toast:UI.toast,multiplayer,isPlaying:()=>started&&!paused,setPaused:value=>{paused=value;modalOpen=value;},lowPower:renderProfile.constrained});
   if(state.bossDefeated&&!state.rescued)miraActor.group.visible=true;
   GUARDIANS.forEach((g,i)=>{if(state.restored[g.id]){world.waystone.shards[i].material.opacity=.96;world.waystone.shards[i].material.emissiveIntensity=1.2;}});
   if(Object.keys(state.restored).filter(k=>state.restored[k]).length){hemi.intensity=2.05;sun.intensity=2.3;}
