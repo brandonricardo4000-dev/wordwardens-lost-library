@@ -103,6 +103,11 @@ try {
   await delay(80);
   hostRoom.send('move', { x: 28, z: -23, rotationY: 0, armorMask: 63 });
   await waitUntil(() => guestRoom.state.players.get(hostRoom.sessionId)?.armorMask === 63, 'equipped armour replicating to teammate');
+  hostRoom.send('combat:enemyPositions', { enemies: [{ id: 'fear', x: 29, z: -23, rotationY: 0.2, state: 'pursuit' }] });
+  await waitUntil(() => guestRoom.state.enemies.get('fear').x === 29, 'host-authoritative enemy position replication');
+  guestRoom.send('combat:enemyPositions', { enemies: [{ id: 'fear', x: 50, z: -23, rotationY: 0, state: 'pursuit' }] });
+  await delay(120);
+  assert.equal(hostRoom.state.enemies.get('fear').x, 29, 'non-host clients must not control shared enemy positions');
   const fear = hostRoom.state.enemies.get('fear');
   const initialFearHp = fear.hp;
   guestRoom.send('combat:attack', { enemyId: 'fear', kind: 'strike' });
@@ -110,10 +115,10 @@ try {
   assert.equal(hostRoom.state.enemies.get('fear').hp, initialFearHp, 'server should reject attacks from outside the enemy engagement area');
   hostRoom.send('combat:attack', { enemyId: 'fear', kind: 'strike' });
   await waitUntil(() => hostRoom.state.enemies.get('fear').hp < initialFearHp, 'server-validated enemy damage');
-  hostRoom.send('combat:enemyStrike', { enemyId: 'fear' });
+  hostRoom.send('combat:enemyStrike', { enemyId: 'fear', targetSessionId: hostRoom.sessionId });
   await waitUntil(() => hostRoom.state.players.get(hostRoom.sessionId).hp < 100, 'server-validated enemy damage to player');
   await moveTo(guestRoom, 28, -23);
-  guestRoom.send('combat:enemyStrike', { enemyId: 'fear' });
+  hostRoom.send('combat:enemyStrike', { enemyId: 'fear', targetSessionId: guestRoom.sessionId });
   await waitUntil(() => guestRoom.state.players.get(guestRoom.sessionId).hp < 100, 'enemy damage to second teammate');
   hostRoom.send('combat:support');
   await waitUntil(() => hostRoom.state.players.get(hostRoom.sessionId).hp === 100 && guestRoom.state.players.get(guestRoom.sessionId).hp === 100, 'Unity of the Brethren restoring nearby teammates');
