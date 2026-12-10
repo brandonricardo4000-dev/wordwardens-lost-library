@@ -273,7 +273,7 @@ function renderCoop(snapshot=multiplayer.snapshot){
  $('coopHud').classList.toggle('hidden',!connected||!snapshot.started);
  $('coopHudRoster').textContent=(snapshot.players||[]).map(p=>p.displayName).join(' · ');
  $('coopHudProgress').textContent=(snapshot.completedStations||0)+' / 3 shared trials';
- if(snapshot.connected){gameplay?.syncEnemyState(snapshot.enemies||[]);if(Number.isFinite(snapshot.localHp)){state.hp=snapshot.localHp;updateVitals();}}
+ if(snapshot.connected){gameplay?.syncEnemyState(snapshot.enemies||[]);if(snapshot.started)multiplayer.setArmorMask(gameplay?.getArmorMask?.()||0);if(Number.isFinite(snapshot.localHp)){state.hp=snapshot.localHp;updateVitals();}}
 }
 function applyCoopSpawn(){
  const local=multiplayer.getLocalPlayer();
