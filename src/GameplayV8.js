@@ -21,10 +21,10 @@ export const ARMOUR = [
 
 export const ABILITIES = [
   { id: 'light', name: 'Light of Truth', verse: 'Psalm 119:105', description: 'Illuminates undiscovered landmarks and points toward a nearby field discovery.', cost: 1, energy: 18 },
-  { id: 'faith', name: 'Shield of Faith', verse: 'Ephesians 6:16', description: 'Raises a temporary barrier against incoming attacks.', cost: 1, energy: 18 },
-  { id: 'word', name: 'Word of Power', verse: 'Ephesians 6:17', description: 'A focused spiritual strike against a nearby corrupted enemy.', cost: 0, energy: 25 },
+  { id: 'faith', name: 'Shield of Faith', verse: 'Ephesians 6:16', description: 'Helps you stay composed when a Scripture challenge becomes difficult.', cost: 1, energy: 18 },
+  { id: 'word', name: 'Word of Power', verse: 'Ephesians 6:17', description: 'A focused Scripture insight that helps reveal the truth behind a guardian’s challenge.', cost: 0, energy: 25 },
   { id: 'healing', name: 'Healing Prayer', verse: 'James 5:16', description: 'Restores a portion of the player’s vitality.', cost: 2, energy: 24 },
-  { id: 'armour', name: 'Armour of God', verse: 'Ephesians 6:10–18', description: 'Temporarily strengthens all equipped armour against damage.', cost: 3, energy: 30 },
+  { id: 'armour', name: 'Armour of God', verse: 'Ephesians 6:10–18', description: 'Strengthens your study focus and gives a brief advantage in difficult knowledge trials.', cost: 3, energy: 30 },
   { id: 'wisdom', name: 'Wisdom and Discernment', verse: 'James 1:5', description: 'Strengthens the next Scripture puzzle hint with an additional study prompt.', cost: 2, energy: 18 },
   { id: 'unity', name: 'Unity of the Brethren', verse: 'Psalm 133:1', description: 'Restores nearby co-operative teammates during a shared expedition.', cost: 4, energy: 22 },
   { id: 'prayer', name: 'Prayer and Watchfulness', verse: 'Ephesians 6:18', description: 'Restores spiritual energy. Prayer is a continuing spiritual practice, not a physical armour piece.', cost: 0, energy: 0 }
@@ -306,7 +306,7 @@ export function createGameplayV8(options) {
       state.hp = Math.min(100 + totalStats().health, state.hp + 28);
       abilityCooldowns.healing = 14; updateVitals(); toast('Healing Prayer restores your vitality.');
     } else if (id === 'armour') {
-      armourTime = 8; abilityCooldowns.armour = 22; toast('Armour of God · your defence is strengthened.');
+      armourTime = 8; abilityCooldowns.armour = 22; toast('Armour of God · your resolve is strengthened for the trials ahead.');
     } else if (id === 'wisdom') {
       wisdomReady = true; abilityCooldowns.wisdom = 24; toast('Wisdom and Discernment is ready for your next Scripture puzzle.');
     } else if (id === 'light') {
@@ -648,7 +648,7 @@ export function createGameplayV8(options) {
     if (!progress.abilities.faith) { toast('Unlock Shield of Faith in the Armoury first.'); return; }
     if ((abilityCooldowns.faith || 0) > 0 || !payEnergy(18)) return;
     shieldTime = 4.5; abilityCooldowns.faith = 9;
-    toast('Shield of Faith · a brief guard surrounds you.');
+    toast('Shield of Faith · remain steady and confident in the truth.');
   }
 
   function grantReward(kind, source) { addReward(kind, source); }
