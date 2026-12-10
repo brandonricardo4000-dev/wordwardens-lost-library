@@ -227,8 +227,11 @@ export class Player{
    const root=world.oldTown;
    root.updateMatrixWorld(true);
    root.traverse(mesh=>{
+    // House meshes are excluded from player physics because authored footprint
+    // colliders represent their walls, but they must still block the camera.
+    if(cameraOccluder(mesh))cameraMeshes.push(mesh);
     if(belongsToHouse(mesh,root))return;
-    addSolidMesh(physics,staticBody,mesh,stats);if(cameraOccluder(mesh))cameraMeshes.push(mesh);
+    addSolidMesh(physics,staticBody,mesh,stats);
    });
   }
 
