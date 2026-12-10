@@ -100,6 +100,9 @@ try {
 
   assert.ok(hostRoom.state.enemies?.get('fear'), 'co-op room should expose shared enemy health');
   await moveTo(hostRoom, 28, -23);
+  await delay(80);
+  hostRoom.send('move', { x: 28, z: -23, rotationY: 0, armorMask: 63 });
+  await waitUntil(() => guestRoom.state.players.get(hostRoom.sessionId)?.armorMask === 63, 'equipped armour replicating to teammate');
   const fear = hostRoom.state.enemies.get('fear');
   const initialFearHp = fear.hp;
   guestRoom.send('combat:attack', { enemyId: 'fear', kind: 'strike' });
