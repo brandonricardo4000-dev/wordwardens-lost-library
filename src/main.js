@@ -5,25 +5,29 @@ import {Player} from './Player.js';
 import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
-import {createComposer,addGuardianAura,spawnBurst} from './Effects.js';
+import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
 import * as Audio from './Audio.js';
 import * as UI from './UI.js';
 import {Multiplayer} from './Multiplayer.js';
 const $=UI.$;
+const renderProfile=getRenderProfile();
+let qualityPixelRatio=renderProfile.startingPixelRatio;
+let qualitySampleTime=0,qualitySampleFrames=0;
 const canvas=$('world');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const renderer=new THREE.WebGLRenderer({canvas,antialias:renderProfile.antialias,powerPreference:'high-performance'});
+renderer.setPixelRatio(qualityPixelRatio);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=renderProfile.shadows;renderer.shadowMap.type=THREE.PCFShadowMap;
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xb9c8b2,78,185);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,500);
 const hemi=new THREE.HemisphereLight(0xd8e9ef,0x52634a,1.75);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xffe4bb,2.15);sun.position.set(-55,85,35);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-95;sun.shadow.camera.right=95;sun.shadow.camera.top=95;sun.shadow.camera.bottom=-95;sun.shadow.camera.near=1;sun.shadow.camera.far=220;sun.shadow.bias=-0.00018;sun.shadow.normalBias=0.025;scene.add(sun);
+const sun=new THREE.DirectionalLight(0xffe4bb,2.15);sun.position.set(-55,85,35);sun.castShadow=renderProfile.shadows;if(renderProfile.shadows)sun.shadow.mapSize.set(renderProfile.shadowMapSize,renderProfile.shadowMapSize);sun.shadow.camera.left=-95;sun.shadow.camera.right=95;sun.shadow.camera.top=95;sun.shadow.camera.bottom=-95;sun.shadow.camera.near=1;sun.shadow.camera.far=220;sun.shadow.bias=-0.00018;sun.shadow.normalBias=0.025;scene.add(sun);
 const fill=new THREE.DirectionalLight(0x91bdd0,.55);fill.position.set(70,30,-45);scene.add(fill);
 const sky=new Sky();sky.scale.setScalar(450000);scene.add(sky);const su=sky.material.uniforms;su.turbidity.value=7;su.rayleigh.value=1.9;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.82;const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(82),THREE.MathUtils.degToRad(215));su.sunPosition.value.copy(sunDir);
 let composer;
 const particles=[];
 const guardianAuras={};
-({composer}=createComposer(renderer,scene,camera));
+({composer}=createComposer(renderer,scene,camera,renderProfile));
 const world=new World(scene,(p,id)=>{$('loadFill').style.width=(6+p*55)+'%';$('loadText').textContent=`Building ${id||'the valley'}…`;});
+world.lowPower=renderProfile.constrained;
 const multiplayer=new Multiplayer({
  world,
  onState:renderCoop,
@@ -156,16 +160,34 @@ function updateCitizens(dt){
  }
 }
 
+function adaptRenderResolution(frameTime){
+ qualitySampleTime+=frameTime;qualitySampleFrames++;
+ if(qualitySampleTime<1.8)return;
+ const average=qualitySampleTime/Math.max(1,qualitySampleFrames);
+ const previous=qualityPixelRatio;
+ if(average>.028)qualityPixelRatio=Math.max(renderProfile.minPixelRatio,qualityPixelRatio-.08);
+ else if(average<.018)qualityPixelRatio=Math.min(renderProfile.maxPixelRatio,qualityPixelRatio+.035);
+ qualitySampleTime=0;qualitySampleFrames=0;
+ if(Math.abs(previous-qualityPixelRatio)>.005){
+  renderer.setPixelRatio(qualityPixelRatio);
+  composer.setPixelRatio?.(qualityPixelRatio);
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+ }
+}
 function frame(now){
- requestAnimationFrame(frame);const dt=Math.min(.04,(now-last)/1000||.016);last=now;clock+=dt;
+ requestAnimationFrame(frame);
+ const frameTime=Math.max(.001,(now-last)/1000||.016);
+ const dt=Math.min(.04,frameTime);last=now;clock+=dt;
+ adaptRenderResolution(frameTime);
  if(!paused&&player){player.update(dt);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
- world.update(dt,clock);
+ world.update(dt,clock,player?.position);
  for(const id in guardianAuras)guardianAuras[id]?.update(dt,clock);
  for(let i=particles.length-1;i>=0;i--){if(!particles[i](dt))particles.splice(i,1);}
  if(started){mapTimer-=dt;if(mapTimer<=0){mapTimer=.35;updateMap();}}
  composer.render();
 }
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));composer.setSize(innerWidth,innerHeight);}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(qualityPixelRatio);composer.setPixelRatio?.(qualityPixelRatio);renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);}
 window.addEventListener('resize',resize);
 async function init(){
  try{
