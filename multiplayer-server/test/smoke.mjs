@@ -109,6 +109,11 @@ try {
   await waitUntil(() => hostRoom.state.enemies.get('fear').hp < initialFearHp, 'server-validated enemy damage');
   hostRoom.send('combat:enemyStrike', { enemyId: 'fear' });
   await waitUntil(() => hostRoom.state.players.get(hostRoom.sessionId).hp < 100, 'server-validated enemy damage to player');
+  await moveTo(guestRoom, 28, -23);
+  guestRoom.send('combat:enemyStrike', { enemyId: 'fear' });
+  await waitUntil(() => guestRoom.state.players.get(guestRoom.sessionId).hp < 100, 'enemy damage to second teammate');
+  hostRoom.send('combat:support');
+  await waitUntil(() => hostRoom.state.players.get(hostRoom.sessionId).hp === 100 && guestRoom.state.players.get(guestRoom.sessionId).hp === 100, 'Unity of the Brethren restoring nearby teammates');
 
   console.log('PASS: private invite room, two-player state sync, readiness, host launch, movement, shared trials, server-validated attacks and shared enemy health.');
 } finally {
