@@ -268,3 +268,69 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 @media(max-width:440px){
  .touch-buttons button,.touch-buttons button:first-child{width:auto;min-width:0;min-height:34px;padding:6px 9px;font-size:7px}
 }
+
+
+/* Cinematic game-title screen: use the live 3D valley as the hero backdrop. */
+#start{overflow:hidden;background:
+ linear-gradient(90deg,rgba(5,13,17,.94) 0%,rgba(5,13,17,.78) 42%,rgba(5,13,17,.22) 100%),
+ linear-gradient(0deg,rgba(5,13,17,.88),transparent 42%,rgba(5,13,17,.35));}
+#start:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 72% 48%,rgba(219,183,108,.17),transparent 38%),linear-gradient(115deg,transparent 48%,rgba(235,214,165,.07) 49%,transparent 50%);mix-blend-mode:screen}
+#start header{z-index:2}
+#start .brand b{font:700 15px Cinzel,serif;letter-spacing:.19em}
+#start .brand small{font-size:8px;letter-spacing:.32em}
+#start .start-layout{position:absolute;inset:13% 6% 9%;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(260px,.72fr);align-items:center;gap:5vw;max-width:1400px;margin:auto}
+#start main{position:relative;inset:auto;transform:none;width:auto;max-width:660px}
+#start .eyebrow{display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #d5b56b66;background:#0c1b20b8;border-radius:3px;font-size:9px;letter-spacing:.24em}
+#start .eyebrow:before{content:"✦";color:var(--gold2);font-size:13px}
+#start h1{font-size:clamp(58px,8vw,112px);line-height:.88;letter-spacing:.035em;margin:20px 0 24px;text-shadow:0 10px 45px #000b}
+#start h1 em{font-size:1.02em;color:#e8c77f;text-shadow:0 0 35px #c59d5b55}
+#start .lead{max-width:440px;font:500 16px/1.7 Spectral,serif;color:#e0e2d8}
+#start .menu-actions{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:26px}
+#start .gold{width:min(360px,100%);min-height:66px;margin:0;padding:15px 19px;border:1px solid #f5dc9a;background:linear-gradient(115deg,#e4c477,#a77b3d);box-shadow:0 12px 35px #0008,0 0 28px #d8b56a20}
+#start .gold span,#start .ghost span{display:flex;flex-direction:column;gap:5px}
+#start .gold b{font:800 12px Cinzel,serif;letter-spacing:.16em}
+#start .gold small,#start .ghost small{font-size:8px;letter-spacing:.16em;opacity:.75}
+#start .ghost{display:flex;justify-content:space-between;align-items:center;width:min(360px,100%);min-height:56px;padding:12px 18px;border:1px solid #d8c28a77;border-radius:3px;background:#102027bd;color:#f0e8d7;text-align:left;font:700 10px Cinzel,serif;letter-spacing:.13em}
+#start .menu-tags{display:flex;flex-wrap:wrap;gap:17px;margin-top:28px;color:#c4c9bd;font-size:8px;letter-spacing:.16em}
+#start .chapter-panel{position:relative;align-self:center;max-width:420px;margin-left:auto;border:1px solid #d6b66b88;background:linear-gradient(145deg,#0b1b20eF,#172b2bd9);box-shadow:0 25px 80px #0009;backdrop-filter:blur(12px);overflow:hidden}
+#start .chapter-art{height:210px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:radial-gradient(circle at 50% 45%,#d7b46b2b,transparent 38%),linear-gradient(145deg,#263f3c,#0b171c 75%);border-bottom:1px solid #d6b66b55}
+#start .chapter-sigil{width:86px;height:86px;display:grid;place-items:center;border:1px solid #d9bb78;border-radius:50%;color:#efd28c;font-size:38px;box-shadow:0 0 45px #d9bb7824,inset 0 0 25px #d9bb7818}
+#start .chapter-art span{font:700 9px Cinzel,serif;letter-spacing:.24em;color:#e5d3aa}
+#start .chapter-copy{padding:22px 24px 18px}
+#start .chapter-copy>small{font-size:8px;letter-spacing:.2em;color:#d8b56d}
+#start .chapter-copy h2{font:700 25px/1.1 Cinzel,serif;letter-spacing:.08em;color:#f3ead8;margin:9px 0}
+#start .chapter-copy p{font:500 13px/1.6 Spectral,serif;color:#c8d0c7;margin:0}
+#start .chapter-stats{display:flex;justify-content:space-between;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid #d4bd7b44}
+#start .chapter-stats span{display:flex;flex-direction:column;gap:5px;font-size:7px;letter-spacing:.12em;color:#b8c0b8}
+#start .chapter-stats b{font:700 19px Cinzel,serif;color:#e7c77e}
+#start .chapter-bottom{display:flex;justify-content:space-between;gap:10px;padding:11px 18px;background:#071318a8;color:#aebbb2;font-size:7px;letter-spacing:.14em}
+#start footer{z-index:2}
+@media(max-width:800px){
+ #start .start-layout{inset:12% 7% 8%;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:16px;overflow:auto}
+ #start main{width:100%;max-width:none}
+ #start h1{font-size:clamp(48px,13vw,76px);margin:13px 0 15px}
+ #start .lead{font-size:13px;line-height:1.5;max-width:95%}
+ #start .menu-actions{margin-top:16px;gap:8px}
+ #start .gold{min-height:56px}
+ #start .ghost{min-height:48px}
+ #start .menu-tags{margin-top:14px;gap:10px;font-size:7px}
+ #start .chapter-panel{display:grid;grid-template-columns:105px minmax(0,1fr);max-width:none;width:100%;margin:0}
+ #start .chapter-art{height:100%;min-height:128px;border-bottom:0;border-right:1px solid #d6b66b55}
+ #start .chapter-sigil{width:55px;height:55px;font-size:26px}
+ #start .chapter-art span{font-size:6px;text-align:center;letter-spacing:.12em}
+ #start .chapter-copy{padding:13px}
+ #start .chapter-copy h2{font-size:17px}
+ #start .chapter-copy p{font-size:10px;line-height:1.4}
+ #start .chapter-stats{margin-top:10px;padding-top:9px}
+ #start .chapter-stats b{font-size:14px}
+ #start .chapter-bottom{grid-column:1/-1;padding:8px 12px;font-size:6px}
+ #start footer{bottom:8px;font-size:6px}
+}
+@media(max-height:720px) and (max-width:800px){
+ #start .start-layout{inset:10% 7% 7%;gap:10px}
+ #start .chapter-panel{grid-template-columns:80px minmax(0,1fr)}
+ #start .chapter-art{min-height:95px}
+ #start .chapter-copy{padding:9px}
+ #start .chapter-copy h2{font-size:14px}
+ #start .chapter-copy p{font-size:9px}
+}
