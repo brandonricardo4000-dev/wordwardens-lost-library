@@ -482,12 +482,12 @@ export class World{
      locomotionWeights[locName]=0;
     }
    }
-   if(actor.active&&actor.active!==next)actor.active.crossFadeTo(next,.22,false);
-   else next.fadeIn(.22);
    next.reset();next.enabled=true;
    next.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);
    next.clampWhenFinished=once;
    next.setEffectiveTimeScale(1);
+   if(actor.active&&actor.active!==next)actor.active.crossFadeTo(next,.24,false);
+   else next.fadeIn(.24);
    next.play();
    actor.active=next;
   };
