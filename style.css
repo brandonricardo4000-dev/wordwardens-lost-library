@@ -229,3 +229,6 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 .v8-ability-card>p{margin:0;min-height:34px;font-size:9px;line-height:1.45;color:#68746d}
 .v8-ability-action{padding:9px 8px;border:1px solid #9b8557;border-radius:7px;background:#30494a;color:#f5ead3;font-size:8px;font-weight:800;letter-spacing:.08em}
 @media(max-width:650px){.v8-abilities{grid-template-columns:1fr}}
+
+.v8-combat-buttons{display:grid;grid-template-columns:repeat(2,minmax(72px,1fr));gap:5px}
+.v8-combat-buttons button{min-width:72px!important;width:100%}
