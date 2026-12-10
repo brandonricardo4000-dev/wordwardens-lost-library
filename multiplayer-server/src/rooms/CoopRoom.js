@@ -9,10 +9,22 @@ const PlayerState = schema({
   ready: t.boolean(),
   connected: t.boolean(),
   colorIndex: t.number(),
+  hp: t.number(),
 }, 'WardenPlayer');
+
+const EnemyState = schema({ hp: t.number(), maxHp: t.number(), defeated: t.boolean() }, 'CoopEnemy');
+
+const ENEMY_DEFS = {
+  fear: { x: 28, z: -23, hp: 148, damage: 9 },
+  deceit: { x: -39, z: -28, hp: 112, damage: 7 },
+  pride: { x: -34, z: -5, hp: 95, damage: 6 },
+  despair: { x: -49, z: 36, hp: 132, damage: 8 },
+  hollow: { x: 54, z: -8, hp: 494, damage: 13 },
+};
 
 const CoopState = schema({
   players: t.map(PlayerState),
+  enemies: t.map(EnemyState),
   roomCode: t.string(),
   hostSessionId: t.string(),
   started: t.boolean(),
@@ -66,8 +78,14 @@ export class CoopRoom extends Room {
     this.state.echoPlatesComplete = false;
     this.state.townChorusComplete = false;
     this.state.completedStations = 0;
+    for (const [id, definition] of Object.entries(ENEMY_DEFS)) {
+      const enemy = new EnemyState();
+      enemy.hp = definition.hp; enemy.maxHp = definition.hp; enemy.defeated = false;
+      this.state.enemies.set(id, enemy);
+    }
 
     this.movementMeta = new Map();
+    this.combatMeta = new Map();
     this.stationParticipants = {
       scriptorium_witness: new Set(),
       town_chorus: new Set(),
@@ -105,6 +123,8 @@ export class CoopRoom extends Room {
     });
 
     this.onMessage('move', (client, payload) => this.handleMove(client, payload));
+    this.onMessage('combat:attack', (client, payload) => this.handleCombatAttack(client, payload));
+    this.onMessage('combat:enemyStrike', (client, payload) => this.handleEnemyStrike(client, payload));
     this.onMessage('activateStation', (client, payload) => this.handleStation(client, payload));
   }
 
@@ -119,6 +139,7 @@ export class CoopRoom extends Room {
     player.ready = false;
     player.connected = true;
     player.colorIndex = index;
+    player.hp = 100;
     this.state.players.set(client.sessionId, player);
 
     if (!this.state.hostSessionId) this.state.hostSessionId = client.sessionId;
@@ -176,6 +197,61 @@ export class CoopRoom extends Room {
     if (this.stationParticipants.grove_east === client.sessionId &&
         distance(player, STATIONS.grove_echo.east) > STATIONS.grove_echo.east.radius) {
       this.stationParticipants.grove_east = null;
+    }
+  }
+
+
+  handleCombatAttack(client, payload) {
+    if (!this.state.started) return;
+    const player = this.state.players.get(client.sessionId);
+    const enemyId = String(payload?.enemyId || '');
+    const kind = payload?.kind;
+    const definition = ENEMY_DEFS[enemyId];
+    const enemy = this.state.enemies.get(enemyId);
+    if (!player || !definition || !enemy || enemy.defeated) return;
+    if (kind !== 'strike' && kind !== 'word') return;
+
+    const now = Date.now();
+    const meta = this.combatMeta.get(client.sessionId) || { strikeAt: 0, wordAt: 0, enemyAt: 0 };
+    const last = kind === 'strike' ? meta.strikeAt : meta.wordAt;
+    const cooldown = kind === 'strike' ? 420 : 4200;
+    if (now - last < cooldown) return;
+
+    const range = kind === 'strike' ? 16 : 25;
+    if (distance(player, definition) > range) {
+      client.send('combat:error', { message: 'Move closer to the enemy before attacking.' });
+      return;
+    }
+
+    const damage = kind === 'strike' ? 22 : 38;
+    enemy.hp = Math.max(0, enemy.hp - damage);
+    enemy.defeated = enemy.hp <= 0;
+    if (kind === 'strike') meta.strikeAt = now; else meta.wordAt = now;
+    this.combatMeta.set(client.sessionId, meta);
+    this.broadcast('combat:result', { enemyId, hp: enemy.hp, maxHp: enemy.maxHp, damage, defeated: enemy.defeated });
+  }
+
+  handleEnemyStrike(client, payload) {
+    if (!this.state.started) return;
+    const player = this.state.players.get(client.sessionId);
+    const enemyId = String(payload?.enemyId || '');
+    const definition = ENEMY_DEFS[enemyId];
+    const enemy = this.state.enemies.get(enemyId);
+    if (!player || !definition || !enemy || enemy.defeated) return;
+
+    const now = Date.now();
+    const meta = this.combatMeta.get(client.sessionId) || { strikeAt: 0, wordAt: 0, enemyAt: 0 };
+    if (now - meta.enemyAt < 1150 || distance(player, definition) > 19) return;
+    meta.enemyAt = now;
+    this.combatMeta.set(client.sessionId, meta);
+
+    const damage = definition.damage;
+    player.hp = Math.max(0, player.hp - damage);
+    const knockedOut = player.hp <= 0;
+    if (knockedOut) player.hp = 100;
+    client.send('combat:damage', { enemyId, damage, hp: player.hp, knockedOut });
+    if (knockedOut) {
+      client.send('combat:status', { message: 'You were overcome. Your strength has been restored; regroup and try again.' });
     }
   }
 
@@ -266,6 +342,7 @@ export class CoopRoom extends Room {
   removePlayer(sessionId) {
     this.state.players.delete(sessionId);
     this.movementMeta.delete(sessionId);
+    this.combatMeta.delete(sessionId);
     for (const set of [this.stationParticipants.scriptorium_witness, this.stationParticipants.town_chorus]) {
       set.delete(sessionId);
     }
