@@ -18,6 +18,18 @@ export const ARMOUR = [
   { id: 'sword', name: 'Sword of the Spirit', slot: 'WEAPON', verse: 'Ephesians 6:17', description: 'The Word of God; its strength grows through understanding and faithful practice.', stats: { power: 12, wisdom: 3 }, ability: 'Word of Power', material: 0xb98d4e }
 ];
 
+
+export const ABILITIES = [
+  { id: 'light', name: 'Light of Truth', verse: 'Psalm 119:105', description: 'Illuminates undiscovered landmarks and points toward a nearby field discovery.', cost: 1, energy: 18 },
+  { id: 'faith', name: 'Shield of Faith', verse: 'Ephesians 6:16', description: 'Raises a temporary barrier against incoming attacks.', cost: 1, energy: 18 },
+  { id: 'word', name: 'Word of Power', verse: 'Ephesians 6:17', description: 'A focused spiritual strike against a nearby corrupted enemy.', cost: 0, energy: 25 },
+  { id: 'healing', name: 'Healing Prayer', verse: 'James 5:16', description: 'Restores a portion of the player’s vitality.', cost: 2, energy: 24 },
+  { id: 'armour', name: 'Armour of God', verse: 'Ephesians 6:10–18', description: 'Temporarily strengthens all equipped armour against damage.', cost: 3, energy: 30 },
+  { id: 'wisdom', name: 'Wisdom and Discernment', verse: 'James 1:5', description: 'Strengthens the next Scripture puzzle hint with an additional study prompt.', cost: 2, energy: 18 },
+  { id: 'unity', name: 'Unity of the Brethren', verse: 'Psalm 133:1', description: 'Restores nearby co-operative teammates during a shared expedition.', cost: 4, energy: 22 },
+  { id: 'prayer', name: 'Prayer and Watchfulness', verse: 'Ephesians 6:18', description: 'Restores spiritual energy. Prayer is a continuing spiritual practice, not a physical armour piece.', cost: 0, energy: 0 }
+];
+
 const RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'];
 const COSTS = [0, 2, 4, 7, 11];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,6 +53,7 @@ function ensureProgress(state) {
   state.v8 ||= {};
   const v8 = state.v8;
   v8.resources ||= { fragments: 4, scrolls: 1, relics: 0, materials: 5, knowledge: 0 };
+  v8.energy = clamp(Number(v8.energy) || 100, 0, 100);
   v8.levels ||= {};
   v8.equipped ||= { helmet: 'helmet', breastplate: 'breastplate', belt: 'belt', boots: 'boots', shield: 'shield', sword: 'sword' };
   v8.abilities ||= { prayer: true, light: false, faith: false, word: true, healing: false, armour: false, wisdom: false, unity: false };
@@ -80,6 +93,10 @@ export function createGameplayV8(options) {
   let strikeCooldown = 0;
   let shieldTime = 0;
   let prayerCooldown = 0;
+  let armourTime = 0;
+  let lightTime = 0;
+  let wisdomReady = false;
+  const abilityCooldowns = {};
   let overlay = null;
   let status = null;
   const armourVisual = new THREE.Group();
@@ -192,7 +209,7 @@ export function createGameplayV8(options) {
     overlay.id = 'v8Inventory';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML = '<article class="v8-inventory"><header><div><small>EPHESIANS 6:10–18 · PROGRESSION</small><h2>THE ARMOURY OF THE WORD</h2></div><button type="button" data-v8-close aria-label="Close armoury">✕</button></header><div class="v8-resources" id="v8Resources"></div><div class="v8-grid" id="v8Grid"></div><div class="v8-prayer"><b>PRAYER & WATCHFULNESS</b><span>Ephesians 6:18 · A spiritual practice, not a physical armour piece. Prayer restores a small amount of spiritual energy and strengthens team support.</span></div><footer><small>Knowledge is the foundation of every upgrade. No equipment is sold for real money.</small></footer></article>';
+    overlay.innerHTML = '<article class="v8-inventory"><header><div><small>EPHESIANS 6:10–18 · PROGRESSION</small><h2>THE ARMOURY OF THE WORD</h2></div><button type="button" data-v8-close aria-label="Close armoury">✕</button></header><div class="v8-resources" id="v8Resources"></div><div class="v8-grid" id="v8Grid"></div><h3 class="v8-ability-heading">SPIRITUAL ABILITIES</h3><div class="v8-abilities" id="v8Abilities"></div><div class="v8-prayer"><b>PRAYER & WATCHFULNESS</b><span>Ephesians 6:18 · A spiritual practice, not a physical armour piece. Prayer restores a small amount of spiritual energy and strengthens team support.</span></div><footer><small>Knowledge is the foundation of every upgrade. No equipment is sold for real money.</small></footer></article>';
     document.body.append(overlay);
     overlay.querySelector('[data-v8-close]').addEventListener('click', closeInventory);
     overlay.addEventListener('click', event => { if (event.target === overlay) closeInventory(); });
@@ -202,7 +219,7 @@ export function createGameplayV8(options) {
     if (!overlay) return;
     const resources = progress.resources;
     overlay.querySelector('#v8Resources').textContent =
-      'FRAGMENTS ' + resources.fragments + '  ·  SCROLLS ' + resources.scrolls + '  ·  RELICS ' + resources.relics + '  ·  MATERIALS ' + resources.materials + '  ·  KNOWLEDGE ' + resources.knowledge;
+      'FRAGMENTS ' + resources.fragments + '  ·  SCROLLS ' + resources.scrolls + '  ·  RELICS ' + resources.relics + '  ·  MATERIALS ' + resources.materials + '  ·  KNOWLEDGE ' + resources.knowledge + '  ·  SPIRITUAL ENERGY ' + progress.energy + '/100';
     const grid = overlay.querySelector('#v8Grid');
     grid.replaceChildren();
     for (const item of ARMOUR) {
@@ -224,6 +241,16 @@ export function createGameplayV8(options) {
       card.append(heading, desc, ref, actions);
       grid.append(card);
     }
+    const abilityGrid = overlay.querySelector('#v8Abilities');
+    abilityGrid.replaceChildren();
+    for (const ability of ABILITIES) {
+      const card = document.createElement('div'); card.className = 'v8-ability-card';
+      const title = document.createElement('b'); title.textContent = ability.name;
+      const ref = document.createElement('small'); ref.textContent = ability.verse + ' · ' + ability.energy + ' ENERGY';
+      const desc = document.createElement('p'); desc.textContent = ability.description;
+      const button = makeButton(progress.abilities[ability.id] ? 'USE ABILITY' : 'UNLOCK · ' + ability.cost + ' KNOWLEDGE', 'v8-ability-action', () => progress.abilities[ability.id] ? useAbility(ability.id) : unlockAbility(ability.id));
+      card.append(title, ref, desc, button); abilityGrid.append(card);
+    }
   }
 
   function openInventory() {
@@ -234,6 +261,57 @@ export function createGameplayV8(options) {
     if (!overlay) return;
     overlay.classList.add('hidden'); uiOpen = false;
     options.setPaused?.(false);
+  }
+
+  function unlockAbility(id) {
+    const ability = ABILITIES.find(item => item.id === id);
+    if (!ability || progress.abilities[id]) return;
+    if (progress.resources.knowledge < ability.cost) { toast('Complete more Scripture and doctrine challenges to earn Knowledge Tokens.'); return; }
+    progress.resources.knowledge -= ability.cost;
+    progress.abilities[id] = true;
+    save(); renderInventory(); toast(ability.name + ' unlocked.');
+  }
+
+  function payEnergy(amount) {
+    if (progress.energy < amount) { toast('Your spiritual energy is low. Use Prayer and Watchfulness to restore it.'); return false; }
+    progress.energy -= amount; save(); return true;
+  }
+
+  function useAbility(id) {
+    if (!progress.abilities[id]) { toast('Complete Scripture challenges to unlock this ability.'); return; }
+    if ((abilityCooldowns[id] || 0) > 0) { toast('That ability is still recovering.'); return; }
+    const ability = ABILITIES.find(item => item.id === id);
+    if (!ability) return;
+    if (id === 'word') { castWord(); return; }
+    if (id === 'faith') { useShield(); return; }
+    if (id === 'prayer') { usePrayer(); return; }
+    if (!payEnergy(ability.energy)) return;
+    if (id === 'healing') {
+      state.hp = Math.min(100 + totalStats().health, state.hp + 28);
+      abilityCooldowns.healing = 14; updateVitals(); toast('Healing Prayer restores your vitality.');
+    } else if (id === 'armour') {
+      armourTime = 8; abilityCooldowns.armour = 22; toast('Armour of God · your defence is strengthened.');
+    } else if (id === 'wisdom') {
+      wisdomReady = true; abilityCooldowns.wisdom = 24; toast('Wisdom and Discernment is ready for your next Scripture puzzle.');
+    } else if (id === 'light') {
+      lightTime = 8; abilityCooldowns.light = 16;
+      const undiscovered = (world.markers || []).filter(marker => !state.clues.includes(marker.id));
+      undiscovered.forEach(marker => { marker.marker.userData.ring.material.opacity = 1; marker.marker.userData.glyph.material.emissiveIntensity = 1.1; });
+      const nearest = undiscovered.sort((a,b) => distance(player.position,a)-distance(player.position,b))[0];
+      if (nearest) toast('Light of Truth reveals a nearby discovery: ' + nearest.name + '.');
+      else toast('Light of Truth reveals no undiscovered landmarks nearby.');
+    } else if (id === 'unity') {
+      if (multiplayer?.active) multiplayer.supportTeam();
+      else state.hp = Math.min(100 + totalStats().health, state.hp + 18);
+      abilityCooldowns.unity = 28; updateVitals(); toast('Unity of the Brethren strengthens the team.');
+    }
+    renderInventory(); save();
+  }
+
+  function preparePuzzle(data) {
+    if (!wisdomReady) return data;
+    wisdomReady = false;
+    return { ...data, hint: (data.hint || 'Read the passage carefully.') + ' Additional study: examine the surrounding verses and identify the author’s main point before choosing.' };
   }
 
   function createCombatControls() {
@@ -249,7 +327,11 @@ export function createGameplayV8(options) {
       strikeButton.id = 'v8StrikeButton';
       const word = makeButton('WORD OF POWER', '', () => castWord());
       word.id = 'v8WordButton';
-      actions.append(word, strikeButton); touch.prepend(actions);
+      const prayer = makeButton('PRAY', '', () => usePrayer());
+      prayer.id = 'v8PrayerButton';
+      const shield = makeButton('SHIELD', '', () => useShield());
+      shield.id = 'v8ShieldButton';
+      actions.append(word, strikeButton, prayer, shield); touch.prepend(actions);
     }
   }
 
@@ -292,6 +374,7 @@ export function createGameplayV8(options) {
 
   function castWord() {
     if (abilityCooldown > 0 || uiOpen) return;
+    if (!payEnergy(25)) return;
     const target = findTarget(11);
     if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
     if (multiplayer?.active) {
@@ -431,8 +514,9 @@ export function createGameplayV8(options) {
           multiplayer.enemyStrike(enemy.definition.id);
           return;
         }
-        const absorbed = shieldTime > 0 ? Math.round(damage * 0.55) : 0;
-        state.hp = Math.max(0, state.hp - damage + absorbed);
+        const shielded = shieldTime > 0 ? damage * 0.55 : 0;
+        const armoured = armourTime > 0 ? damage * 0.45 : 0;
+        state.hp = Math.max(0, state.hp - Math.max(1, damage - shielded - armoured));
         updateVitals();
         if (state.hp <= 0) {
           state.hp = 100;
@@ -456,7 +540,10 @@ export function createGameplayV8(options) {
     strikeCooldown = Math.max(0, strikeCooldown - dt);
     abilityCooldown = Math.max(0, abilityCooldown - dt);
     shieldTime = Math.max(0, shieldTime - dt);
+    armourTime = Math.max(0, armourTime - dt);
+    lightTime = Math.max(0, lightTime - dt);
     prayerCooldown = Math.max(0, prayerCooldown - dt);
+    for (const key of Object.keys(abilityCooldowns)) abilityCooldowns[key] = Math.max(0, abilityCooldowns[key] - dt);
     for (const enemy of enemyRuntime) updateEnemy(enemy, dt, now);
     const nearest = findTarget(13);
     if (status && nearest) renderEnemyStatus(nearest);
@@ -466,12 +553,13 @@ export function createGameplayV8(options) {
   function usePrayer() {
     if (prayerCooldown > 0) return;
     prayerCooldown = 18;
-    state.hp = Math.min(100 + totalStats().health, state.hp + 16);
+    progress.energy = Math.min(100, progress.energy + 42);
+    state.hp = Math.min(100 + totalStats().health, state.hp + 8);
     updateVitals(); save(); toast('Prayer and watchfulness restore your strength.');
   }
 
   function useShield() {
-    if (abilityCooldown > 0) return;
+    if (abilityCooldown > 0 || !payEnergy(18)) return;
     shieldTime = 4.5; abilityCooldown = 9;
     toast('Shield of Faith · a brief guard surrounds you.');
   }
@@ -491,7 +579,8 @@ export function createGameplayV8(options) {
 
   return {
     update, strike, castWord, usePrayer, useShield, openInventory, closeInventory,
-    grantReward, getEnemies: () => enemyRuntime,
+    grantReward, getEnemies: () => enemyRuntime, preparePuzzle,
+    getStats: totalStats,
     syncEnemyState(records = []) {
       for (const record of records) {
         const enemy = enemyRuntime.find(item => item.definition.id === record.id);
