@@ -10,6 +10,7 @@ const PlayerState = schema({
   connected: t.boolean(),
   colorIndex: t.number(),
   hp: t.number(),
+  armorMask: t.number(),
 }, 'WardenPlayer');
 
 const EnemyState = schema({ hp: t.number(), maxHp: t.number(), defeated: t.boolean() }, 'CoopEnemy');
@@ -141,6 +142,7 @@ export class CoopRoom extends Room {
     player.connected = true;
     player.colorIndex = index;
     player.hp = 100;
+    player.armorMask = 0;
     this.state.players.set(client.sessionId, player);
 
     if (!this.state.hostSessionId) this.state.hostSessionId = client.sessionId;
@@ -180,6 +182,7 @@ export class CoopRoom extends Room {
     if (finite(payload.rotationY)) {
       player.rotationY = Math.atan2(Math.sin(payload.rotationY), Math.cos(payload.rotationY));
     }
+    if (Number.isInteger(payload.armorMask)) player.armorMask = Math.max(0, Math.min(63, payload.armorMask));
 
     // Participation at the shared reading stands lasts only while both
     // wardens remain inside the trial area.
