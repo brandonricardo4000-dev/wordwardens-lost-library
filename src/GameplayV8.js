@@ -351,55 +351,16 @@ export function createGameplayV8(options) {
   }
 
   function strike() {
-    if (strikeCooldown > 0 || uiOpen) return;
-    const target = findTarget(3.7);
-    if (!target) { toast('Move closer to an enemy before striking.'); return; }
-    if (multiplayer?.active) {
-      multiplayer.attackEnemy(target.definition.id, 'strike');
-      strikeCooldown = 0.62;
-      toast('Your strike is committed. The team’s enemy health is being verified.');
-      return;
-    }
-    const stats = totalStats();
-    const damage = Math.round(18 + stats.power + (progress.levels.sword || 1) * 3);
-    target.hp = Math.max(0, target.hp - damage);
-    progress.enemyHealth[target.definition.id] = target.hp;
-    target.actor.play('hit', true);
-    target.state = target.hp <= 0 ? 'defeated' : 'defence';
-    target.defenceTimer = target.hp <= 0 ? 0 : 0.55;
-    strikeCooldown = 0.62;
-    if (target.hp <= 0) {
-      target.defeated = true;
-      target.state = 'defeated';
-      toast('The enemy is overcome. Approach and complete the Scripture trial to claim the seal.');
-    } else toast('A measured strike lands · ' + damage + ' impact.');
-    save();
-    renderEnemyStatus(target);
+    toast('This is a Scripture journey, not a physical battle. Approach a guardian and interact to begin the challenge.');
   }
 
   function castWord() {
     if ((abilityCooldowns.word || 0) > 0 || uiOpen) return;
-    const target = findTarget(11);
-    if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
     if (!payEnergy(25)) return;
-    if (multiplayer?.active) {
-      multiplayer.attackEnemy(target.definition.id, 'word');
-      abilityCooldowns.word = 5.5;
-      toast('The Word of Power is committed. The team’s enemy health is being verified.');
-      return;
-    }
-    const damage = Math.round(30 + totalStats().wisdom * 0.8 + (progress.levels.sword || 1) * 5);
-    target.hp = Math.max(0, target.hp - damage);
-    progress.enemyHealth[target.definition.id] = target.hp;
-    target.actor.play('hit', true);
-    target.state = target.hp <= 0 ? 'defeated' : 'defence';
-    target.defenceTimer = target.hp <= 0 ? 0 : 0.7;
+    wisdomReady = true;
     abilityCooldowns.word = 5.5;
-    if (target.hp <= 0) {
-      target.defeated = true;
-      toast('The Word has overcome the enemy. Complete the Scripture trial to claim its seal.');
-    } else toast('The Word of Power strikes true · ' + damage + ' impact.');
-    save(); renderEnemyStatus(target);
+    toast('Word of Power prepared: your next Scripture trial will include an additional study hint.');
+    save();
   }
 
   function renderEnemyStatus(enemy) {
