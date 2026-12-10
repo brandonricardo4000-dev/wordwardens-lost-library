@@ -374,9 +374,9 @@ export function createGameplayV8(options) {
 
   function castWord() {
     if (abilityCooldown > 0 || uiOpen) return;
-    if (!payEnergy(25)) return;
     const target = findTarget(11);
     if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
+    if (!payEnergy(25)) return;
     if (multiplayer?.active) {
       multiplayer.attackEnemy(target.definition.id, 'word');
       abilityCooldown = 5.5;
@@ -541,7 +541,14 @@ export function createGameplayV8(options) {
     abilityCooldown = Math.max(0, abilityCooldown - dt);
     shieldTime = Math.max(0, shieldTime - dt);
     armourTime = Math.max(0, armourTime - dt);
+    const wasLightActive = lightTime > 0;
     lightTime = Math.max(0, lightTime - dt);
+    if (wasLightActive && lightTime <= 0) {
+      for (const marker of world.markers || []) {
+        if (marker.marker?.userData?.ring) marker.marker.userData.ring.material.opacity = 0.62;
+        if (marker.marker?.userData?.glyph) marker.marker.userData.glyph.material.emissiveIntensity = 0.42;
+      }
+    }
     prayerCooldown = Math.max(0, prayerCooldown - dt);
     for (const key of Object.keys(abilityCooldowns)) abilityCooldowns[key] = Math.max(0, abilityCooldowns[key] - dt);
     for (const enemy of enemyRuntime) updateEnemy(enemy, dt, now);
