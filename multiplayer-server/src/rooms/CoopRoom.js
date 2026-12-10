@@ -125,6 +125,7 @@ export class CoopRoom extends Room {
     this.onMessage('move', (client, payload) => this.handleMove(client, payload));
     this.onMessage('combat:attack', (client, payload) => this.handleCombatAttack(client, payload));
     this.onMessage('combat:enemyStrike', (client, payload) => this.handleEnemyStrike(client, payload));
+    this.onMessage('combat:support', client => this.handleTeamSupport(client));
     this.onMessage('activateStation', (client, payload) => this.handleStation(client, payload));
   }
 
@@ -212,7 +213,7 @@ export class CoopRoom extends Room {
     if (kind !== 'strike' && kind !== 'word') return;
 
     const now = Date.now();
-    const meta = this.combatMeta.get(client.sessionId) || { strikeAt: 0, wordAt: 0, enemyAt: 0 };
+    const meta = this.combatMeta.get(client.sessionId) || { strikeAt: 0, wordAt: 0, enemyAt: 0, supportAt: 0 };
     const last = kind === 'strike' ? meta.strikeAt : meta.wordAt;
     const cooldown = kind === 'strike' ? 420 : 4200;
     if (now - last < cooldown) return;
@@ -253,6 +254,29 @@ export class CoopRoom extends Room {
     if (knockedOut) {
       client.send('combat:status', { message: 'You were overcome. Your strength has been restored; regroup and try again.' });
     }
+  }
+
+
+  handleTeamSupport(client) {
+    if (!this.state.started) return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    const now = Date.now();
+    const meta = this.combatMeta.get(client.sessionId) || { strikeAt: 0, wordAt: 0, enemyAt: 0, supportAt: 0 };
+    if (now - meta.supportAt < 25000) {
+      client.send('combat:status', { message: 'Unity of the Brethren is still recovering.' });
+      return;
+    }
+    meta.supportAt = now;
+    this.combatMeta.set(client.sessionId, meta);
+    let supported = 0;
+    this.state.players.forEach((teammate) => {
+      if (distance(player, teammate) <= 14 && teammate.hp < 100) {
+        teammate.hp = Math.min(100, teammate.hp + 22);
+        supported += 1;
+      }
+    });
+    client.send('combat:status', { message: supported ? 'Unity of the Brethren restored strength to ' + supported + ' nearby teammate(s).' : 'Your nearby team is already at full vitality.' });
   }
 
   handleStation(client, payload) {
