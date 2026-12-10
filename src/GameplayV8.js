@@ -330,25 +330,14 @@ export function createGameplayV8(options) {
     return { ...data, hint: (data.hint || 'Read the passage carefully.') + ' Additional study: examine the surrounding verses and identify the author’s main point before choosing.' };
   }
 
-  function createCombatControls() {
+  function createKnowledgeControls() {
     const nav = document.querySelector('.hud nav');
     if (nav && !document.getElementById('v8ArmourButton')) {
       const button = makeButton('ARMOUR', '', openInventory);
       button.id = 'v8ArmourButton'; nav.insertBefore(button, nav.querySelector('#pauseBtn'));
     }
     const touch = document.querySelector('.touch-buttons');
-    if (touch && !document.getElementById('v8StrikeButton')) {
-      const actions = document.createElement('div'); actions.className = 'v8-combat-buttons';
-      const strikeButton = makeButton('STRIKE', '', () => strike());
-      strikeButton.id = 'v8StrikeButton';
-      const word = makeButton('WORD OF POWER', '', () => castWord());
-      word.id = 'v8WordButton';
-      const prayer = makeButton('PRAY', '', () => usePrayer());
-      prayer.id = 'v8PrayerButton';
-      const shield = makeButton('SHIELD', '', () => useShield());
-      shield.id = 'v8ShieldButton';
-      actions.append(word, strikeButton, prayer, shield); touch.prepend(actions);
-    }
+    touch?.querySelectorAll('[data-combat]').forEach(button => button.remove());
   }
 
   function findTarget(range = 3.5) {
@@ -470,6 +459,7 @@ export function createGameplayV8(options) {
   }
 
   function updateEnemy(enemy, dt, now) {
+    updateKnowledgeGuardian(enemy, dt); return;
     const actor = enemy.actor, p = actor.group.position, combatTarget = getEnemyTarget(enemy), playerPos = combatTarget.position;
     if (!actor.group.visible || enemy.defeated) return;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
@@ -582,8 +572,23 @@ export function createGameplayV8(options) {
   function createStatus() {
     status = document.createElement('div');
     status.className = 'v8-enemy-status';
-    status.textContent = 'Enemies are watching the paths.';
+    status.textContent = 'Guardians await your knowledge. Approach to begin a Scripture trial.';
     document.querySelector('.hud')?.append(status);
+  }
+
+  // Guardians are Scripture challengers, never physical enemies. They remain at their sanctuaries, turn toward the learner and invite a knowledge trial.
+  function updateKnowledgeGuardian(enemy, dt) {
+    const actor = enemy.actor, p = actor.group.position;
+    if (!actor.group.visible || enemy.defeated) return;
+    const dx = player.position.x - p.x, dz = player.position.z - p.z;
+    if (Math.hypot(dx, dz) < 18) {
+      const desired = Math.atan2(dx, dz);
+      const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
+      actor.group.rotation.y += clamp(delta, -2.2 * dt, 2.2 * dt);
+    }
+    actor.setLocomotion(0, { grounded: true, dt });
+    enemy.state = 'scripture-trial';
+    enemy.attackWindup = 0;
   }
 
   function update(dt, now = 0) {
@@ -618,7 +623,7 @@ export function createGameplayV8(options) {
       if (status && nearestRemote) renderEnemyStatus(nearestRemote);
       return;
     }
-    for (const enemy of enemyRuntime) updateEnemy(enemy, dt, now);
+    for (const enemy of enemyRuntime) updateKnowledgeGuardian(enemy, dt);
     if (multiplayer?.active && multiplayer.snapshot.isHost) {
       enemySyncTimer -= dt;
       if (enemySyncTimer <= 0) {
@@ -628,7 +633,7 @@ export function createGameplayV8(options) {
     }
     const nearest = findTarget(13);
     if (status && nearest) renderEnemyStatus(nearest);
-    else if (status) status.textContent = 'Region threat: ' + nearestRegion(player.position).label + ' · ' + nearestRegion(player.position).name;
+    else if (status) status.textContent = 'Scripture challenge nearby: ' + nearestRegion(player.position).name;
   }
 
   function usePrayer() {
@@ -648,12 +653,10 @@ export function createGameplayV8(options) {
 
   function grantReward(kind, source) { addReward(kind, source); }
 
-  createCombatControls();
+  createKnowledgeControls();
   createStatus();
   document.addEventListener('keydown', event => {
     if (event.repeat || uiOpen || !options.isPlaying?.()) return;
-    if (event.code === 'KeyF') strike();
-    if (event.code === 'KeyG') castWord();
     if (event.code === 'KeyH') usePrayer();
     if (event.code === 'KeyV') useShield();
     if (event.code === 'KeyI') openInventory();
