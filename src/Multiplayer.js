@@ -62,6 +62,7 @@ export class Multiplayer {
     this.intentionalLeave = false;
     this.startedNotified = false;
     this.uiSignature = '';
+    this.armorMask = 0;
     this.snapshot = this.emptySnapshot();
   }
 
@@ -228,6 +229,7 @@ export class Multiplayer {
         x: Number(player.x) || 0,
         z: Number(player.z) || 0,
         rotationY: Number(player.rotationY) || 0,
+        armorMask: Number(player.armorMask) || 0,
       };
       roster.push(item);
 
@@ -241,6 +243,7 @@ export class Multiplayer {
           remote.targetZ = item.z;
           remote.targetRotation = item.rotationY;
           remote.connected = item.connected;
+          if (remote.armorMask !== item.armorMask) this.applyRemoteArmor(remote, item.armorMask);
         }
       }
     });
@@ -286,7 +289,7 @@ export class Multiplayer {
       isHost: snapshot.isHost,
       youReady: snapshot.youReady,
       allReady: snapshot.allReady,
-      players: roster.map(({ id, displayName, ready, connected, host }) => ({ id, displayName, ready, connected, host })),
+      players: roster.map(({ id, displayName, ready, connected, host, armorMask }) => ({ id, displayName, ready, connected, host, armorMask })),
       stations,
       enemies,
       localHp: snapshot.localHp,
@@ -317,8 +320,37 @@ export class Multiplayer {
       targetZ: player.z,
       targetRotation: player.rotationY,
       connected: player.connected,
+      armorMask: -1,
+      armorGroup,
       speed: 0,
     });
+    this.applyRemoteArmor(this.remotes.get(player.id), player.armorMask || 0);
+  }
+
+  applyRemoteArmor(remote, mask = 0) {
+    if (!remote?.armorGroup) return;
+    remote.armorGroup.clear();
+    remote.armorMask = mask;
+    const material = color => new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4 });
+    const add = (geometry, color, x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geometry, material(color));
+      mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); mesh.castShadow = true;
+      remote.armorGroup.add(mesh);
+    };
+    if (mask & 1) add(new THREE.SphereGeometry(0.25, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.58), 0xc9ad73, 0, 1.66, 0, 1, 0.9, 1);
+    if (mask & 2) add(new THREE.BoxGeometry(0.72, 0.62, 0.32), 0x9aa7a0, 0, 1.05, 0);
+    if (mask & 4) add(new THREE.TorusGeometry(0.27, 0.045, 6, 16), 0xd6b86e, 0, 0.83, 0, 1.25, 1, 0.75);
+    if (mask & 8) { add(new THREE.BoxGeometry(0.28, 0.22, 0.38), 0x8a9a83, -0.16, 0.13, 0.02); add(new THREE.BoxGeometry(0.28, 0.22, 0.38), 0x8a9a83, 0.16, 0.13, 0.02); }
+    if (mask & 16) add(new THREE.CylinderGeometry(0.34, 0.42, 0.1, 6), 0x668d88, -0.54, 0.98, 0.08, 1, 1, 1);
+    if (mask & 32) add(new THREE.BoxGeometry(0.075, 0.76, 0.045), 0xb98d4e, 0.48, 0.9, -0.08);
+  }
+
+  setArmorMask(mask = 0) {
+    this.armorMask = Math.max(0, Math.min(63, Number(mask) || 0));
+    if (this.room && this.snapshot.started) {
+      const local = this.getLocalPlayer();
+      if (local) this.room.send('move', { x: Number(local.x) || 0, z: Number(local.z) || 0, rotationY: Number(local.rotationY) || 0, armorMask: this.armorMask });
+    }
   }
 
   update(dt, localPosition, localRotation = 0) {
@@ -330,6 +362,7 @@ export class Multiplayer {
         x: localPosition.x,
         z: localPosition.z,
         rotationY: Number(localRotation) || 0,
+        armorMask: this.armorMask,
       });
     }
 
