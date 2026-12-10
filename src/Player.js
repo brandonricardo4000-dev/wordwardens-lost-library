@@ -228,7 +228,7 @@ export class Player{
    root.updateMatrixWorld(true);
    root.traverse(mesh=>{
     if(belongsToHouse(mesh,root))return;
-    addSolidMesh(physics,staticBody,mesh,stats);
+    addSolidMesh(physics,staticBody,mesh,stats);if(cameraOccluder(mesh))cameraMeshes.push(mesh);
    });
   }
 
@@ -236,7 +236,7 @@ export class Player{
   if(world?.waystone?.group){
    const root=world.waystone.group;
    root.updateMatrixWorld(true);
-   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+   root.traverse(mesh=>{addSolidMesh(physics,staticBody,mesh,stats);if(cameraOccluder(mesh))cameraMeshes.push(mesh);});
   }
   // Lantern posts and solid bases block movement; bulbs and light effects are harmless.
   for(const root of world?.lanterns||[]){
@@ -264,6 +264,7 @@ export class Player{
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
   controls.colliderMeshes=cameraMeshes;
+  controls.colliderSmoothTime=.08;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
@@ -285,6 +286,10 @@ export class Player{
  constructor(o){
   Object.assign(this,o);
   this.actor=null;this.pos=new THREE.Vector3(this.spawn.x,this.spawn.y,this.spawn.z);
+  this.cameraMeshes=this.controls.colliderMeshes||[];
+  this.cameraRaycaster=new THREE.Raycaster();
+  this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
+  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSafeDistance=9.5;
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
@@ -432,7 +437,35 @@ export class Player{
   }
   this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
+  this.resolveCameraObstruction(dt);
   this.updateDiagnostics();
+ }
+ resolveCameraObstruction(dt){
+  // Keep the camera on the player-facing side of buildings, trees and large props.
+  this.cameraTarget.set(this.pos.x,this.pos.y+.92,this.pos.z);
+  this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+  const desiredDistance=this.cameraDirection.length();
+  if(desiredDistance<.001)return;
+  this.cameraDirection.multiplyScalar(1/desiredDistance);
+  this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
+  this.cameraRaycaster.far=desiredDistance;
+  const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
+  let safeDistance=desiredDistance;
+  for(const hit of hits){
+   if(hit.distance>.08&&hit.distance<safeDistance){
+    safeDistance=Math.max(1.55,hit.distance-.48);
+    break;
+   }
+  }
+  if(safeDistance<desiredDistance-.02){
+   this.cameraSafeDistance=Math.min(this.cameraSafeDistance,safeDistance);
+  }else{
+   this.cameraSafeDistance=THREE.MathUtils.damp(this.cameraSafeDistance,desiredDistance,3.2,dt);
+  }
+  if(Math.abs(this.cameraSafeDistance-desiredDistance)>.035){
+   this.cameraDesiredPosition.copy(this.cameraTarget).addScaledVector(this.cameraDirection,this.cameraSafeDistance);
+   this.controls.setPosition(this.cameraDesiredPosition.x,this.cameraDesiredPosition.y,this.cameraDesiredPosition.z,false);
+  }
  }
  get position(){return this.pos;}
  dispose(){this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
