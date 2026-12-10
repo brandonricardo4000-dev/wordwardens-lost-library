@@ -123,35 +123,45 @@ function addSolidMesh(physics,staticBody,mesh,stats){
 }
 
 const touchState={x:0,y:0,jump:false,sprint:false};
-let stickPointer=null;
-function installTouchControls(){
- const root=document.getElementById('touchControls');
- const pad=document.getElementById('moveStick');
- const knob=document.getElementById('moveStickKnob');
- if(!root||!pad||!knob)return;
- const updateStick=e=>{
-  const rect=pad.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
-  const radius=rect.width*.34,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),scale=len>radius?radius/len:1;
-  const x=dx*scale,y=dy*scale;
-  touchState.x=x/radius;touchState.y=-y/radius;
-  knob.style.transform='translate('+x+'px,'+y+'px)';
- };
- const release=()=>{
-  stickPointer=null;touchState.x=0;touchState.y=0;knob.style.transform='translate(0px,0px)';
- };
- pad.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;pad.setPointerCapture(e.pointerId);updateStick(e);});
- pad.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e);});
- pad.addEventListener('pointerup',release);pad.addEventListener('pointercancel',release);pad.addEventListener('lostpointercapture',release);
- const hold=(id,key)=>{const button=document.getElementById(id);if(!button)return;
-  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touchState[key]=true;button.classList.add('pressed');});
-  const end=()=>{touchState[key]=false;button.classList.remove('pressed');};
-  button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
- };
- hold('touchJump','jump');hold('touchSprint','sprint');
- const interact=document.getElementById('touchInteract');
- interact?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('wordwardens:interact')));
-}
-function readGamepad(){
+ let stickPointer=null,stickOrigin=null;
+ function installTouchControls(){
+  const root=document.getElementById('touchControls');
+  const pad=document.getElementById('moveStick');
+  const knob=document.getElementById('moveStickKnob');
+  const canvas=document.getElementById('world');
+  if(!root||!pad||!knob||!canvas)return;
+  const radius=58;
+  const updateStick=e=>{
+   const dx=e.clientX-stickOrigin.x,dy=e.clientY-stickOrigin.y,len=Math.hypot(dx,dy),scale=len>radius?radius/len:1;
+   const x=dx*scale,y=dy*scale;
+   touchState.x=x/radius;touchState.y=-y/radius;
+   knob.style.transform='translate('+x+'px,'+y+'px)';
+  };
+  const release=e=>{
+   if(e&&stickPointer!==e.pointerId)return;
+   stickPointer=null;stickOrigin=null;touchState.x=0;touchState.y=0;
+   pad.style.display='none';knob.style.transform='translate(0px,0px)';
+  };
+  // Floating virtual stick: the first finger can begin anywhere on the 3D play surface.
+  canvas.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='touch'||stickPointer!==null)return;
+   stickPointer=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY};
+   pad.style.left=e.clientX+'px';pad.style.top=e.clientY+'px';pad.style.display='grid';
+   try{canvas.setPointerCapture(e.pointerId);}catch{}
+   updateStick(e);
+  });
+  canvas.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e);});
+  canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
+  const hold=(id,key)=>{const button=document.getElementById(id);if(!button)return;
+   button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touchState[key]=true;button.classList.add('pressed');});
+   const end=()=>{touchState[key]=false;button.classList.remove('pressed');};
+   button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
+  };
+  hold('touchJump','jump');hold('touchSprint','sprint');
+  const interact=document.getElementById('touchInteract');
+  interact?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('wordwardens:interact')));
+ }
+ function readGamepad(){
  const pads=navigator.getGamepads?.();
  if(!pads)return {x:0,y:0,jump:false,sprint:false};
  const pad=Array.from(pads).find(Boolean);
@@ -249,7 +259,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=2.8;controls.maxDistance=8.2;
+  controls.minDistance=5.8;controls.maxDistance=12.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -257,7 +267,7 @@ export class Player{
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
-  controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
+  controls.touches.one=CameraControls.ACTION.NONE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
   controls.setLookAt(spawn.x+1.15,spawn.y+4.0,spawn.z+7.0,
    spawn.x,spawn.y+1.15,spawn.z,false);
