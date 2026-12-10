@@ -295,6 +295,7 @@ export class World{
   const positions=[[-11,0,15],[-20,0,1],[-20,0,-14],[-11,0,-17],[11,0,15],[20,0,1],[20,0,-14],[11,0,-17],[-39,0,31],[29,0,-9]];
   for(const [x,,z] of positions){const group=new THREE.Group();group.position.set(x,0,z);this.scene.add(group);this.lanterns.push(group);const post=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.6,7),new THREE.MeshStandardMaterial({color:0x59452e}));post.position.y=1.3;group.add(post);const lamp=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshStandardMaterial({color:0xffd58a,emissive:0xffa34a,emissiveIntensity:1.4}));lamp.position.y=2.72;group.add(lamp);
    // The lantern bulb remains emissive; avoid extra per-pixel point-light work.
+  }
  }
  addDust(){
   const count=this.lowPower?110:220,p=new Float32Array(count*3),c=new Float32Array(count*3);
