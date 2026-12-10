@@ -60,6 +60,9 @@ function ensureProgress(state) {
   v8.enemyHealth ||= {};
   v8.unlocked ||= { helmet: false, breastplate: false, belt: true, boots: false, shield: false, sword: true };
   for (const item of ARMOUR) v8.levels[item.id] = clamp(Number(v8.levels[item.id]) || 1, 1, 5);
+  const recoveredGear = { fear: 'breastplate', deceit: 'helmet', pride: 'boots', despair: 'shield' };
+  for (const [guardianId, itemId] of Object.entries(recoveredGear)) if (state.recovered?.[guardianId]) v8.unlocked[itemId] = true;
+  for (const item of ARMOUR) if (!v8.unlocked[item.id] && v8.equipped[item.slot.toLowerCase()] === item.id) delete v8.equipped[item.slot.toLowerCase()];
   return v8;
 }
 
@@ -117,6 +120,7 @@ export function createGameplayV8(options) {
     return RARITIES[Math.min(4, Math.floor((level - 1) * 1.25))];
   }
   function rebuildArmourVisual() {
+    for (const child of armourVisual.children) { child.geometry?.dispose?.(); if (Array.isArray(child.material)) child.material.forEach(material => material.dispose()); else child.material?.dispose?.(); }
     armourVisual.clear();
     const mask = ARMOUR.reduce((value, item, index) => value | (progress.equipped[item.slot.toLowerCase()] === item.id ? (1 << index) : 0), 0);
     multiplayer?.setArmorMask?.(mask);
