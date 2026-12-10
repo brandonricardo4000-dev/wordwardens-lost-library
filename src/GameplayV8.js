@@ -537,18 +537,24 @@ export function createGameplayV8(options) {
     document.querySelector('.hud')?.append(status);
   }
 
-  // Guardians are Scripture challengers, never physical enemies. They remain at their sanctuaries, turn toward the learner and invite a knowledge trial.
+  // Scripture guardians actively approach the learner, then stop at a respectful challenge distance. No physical damage or weapon combat.
   function updateKnowledgeGuardian(enemy, dt) {
     const actor = enemy.actor, p = actor.group.position;
     if (!actor.group.visible || enemy.defeated) return;
-    const dx = player.position.x - p.x, dz = player.position.z - p.z;
-    if (Math.hypot(dx, dz) < 18) {
-      const desired = Math.atan2(dx, dz);
-      const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
-      actor.group.rotation.y += clamp(delta, -2.2 * dt, 2.2 * dt);
+    const dx = player.position.x - p.x, dz = player.position.z - p.z, d = Math.hypot(dx, dz);
+    const desired = Math.atan2(dx, dz);
+    const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
+    actor.group.rotation.y += clamp(delta, -2.8 * dt, 2.8 * dt);
+    if (d <= enemy.tier.detection && d > 3.35) {
+      enemy.state = 'approach';
+      const speed = enemy.tier.speed * (d < 7 ? 0.62 : 0.82);
+      const step = Math.min(d - 3.35, speed * dt);
+      p.x += Math.sin(desired) * step; p.z += Math.cos(desired) * step;
+      actor.setLocomotion(step / Math.max(dt, .001), { grounded: true, sprinting: d > 10 && enemy.tier.tier >= 4, dt });
+    } else {
+      enemy.state = d <= 4.5 ? 'scripture-trial' : 'watchful';
+      actor.setLocomotion(0, { grounded: true, dt });
     }
-    actor.setLocomotion(0, { grounded: true, dt });
-    enemy.state = 'scripture-trial';
     enemy.attackWindup = 0;
   }
 
