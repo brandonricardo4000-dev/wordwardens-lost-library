@@ -13,7 +13,7 @@ const PlayerState = schema({
   armorMask: t.number(),
 }, 'WardenPlayer');
 
-const EnemyState = schema({ hp: t.number(), maxHp: t.number(), defeated: t.boolean(), x: t.number(), z: t.number(), rotationY: t.number(), state: t.string() }, 'CoopEnemy');
+const EnemyState = schema({ hp: t.number(), maxHp: t.number(), defeated: t.boolean(), x: t.number(), z: t.number(), rotationY: t.number(), state: t.string(), phase: t.number() }, 'CoopEnemy');
 
 const ENEMY_DEFS = {
   fear: { x: 28, z: -23, hp: 148, damage: 9, speed: 3.1, range: 2.5 },
@@ -82,7 +82,7 @@ export class CoopRoom extends Room {
     for (const [id, definition] of Object.entries(ENEMY_DEFS)) {
       const enemy = new EnemyState();
       enemy.hp = definition.hp; enemy.maxHp = definition.hp; enemy.defeated = false;
-      enemy.x = definition.x; enemy.z = definition.z; enemy.rotationY = 0; enemy.state = 'idle';
+      enemy.x = definition.x; enemy.z = definition.z; enemy.rotationY = 0; enemy.state = 'idle'; enemy.phase = 1;
       this.state.enemies.set(id, enemy);
     }
 
@@ -279,6 +279,7 @@ export class CoopRoom extends Room {
       enemy.rotationY = Math.atan2(Math.sin(record.rotationY), Math.cos(record.rotationY));
       const states = ['idle', 'alert', 'pursuit', 'engagement', 'defence', 'search', 'return', 'defeated'];
       if (states.includes(record.state)) enemy.state = record.state;
+      if (Number.isInteger(record.phase)) enemy.phase = Math.max(1, Math.min(3, record.phase));
       previous.at = now;
       this.enemyMovementMeta.set(id, previous);
     }
