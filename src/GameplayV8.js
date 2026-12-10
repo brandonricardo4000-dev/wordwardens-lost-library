@@ -68,9 +68,9 @@ export function createGameplayV8(options) {
     const maxHp = Math.round((base.id === 'hollow' ? 260 : 100) * tier.health);
     const savedHp = progress.enemyHealth[base.id];
     return {
-      ...entry, tier, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
+      ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
       state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
-      lastSeen: null, attackWindup: 0, defeated: savedHp === 0, alertShown: false,
+      lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
   });
@@ -278,7 +278,8 @@ export function createGameplayV8(options) {
     target.hp = Math.max(0, target.hp - damage);
     progress.enemyHealth[target.definition.id] = target.hp;
     target.actor.play('hit', true);
-    target.state = target.hp <= 0 ? 'defeated' : 'engagement';
+    target.state = target.hp <= 0 ? 'defeated' : 'defence';
+    target.defenceTimer = target.hp <= 0 ? 0 : 0.55;
     strikeCooldown = 0.62;
     if (target.hp <= 0) {
       target.defeated = true;
@@ -303,7 +304,8 @@ export function createGameplayV8(options) {
     target.hp = Math.max(0, target.hp - damage);
     progress.enemyHealth[target.definition.id] = target.hp;
     target.actor.play('hit', true);
-    target.state = target.hp <= 0 ? 'defeated' : 'engagement';
+    target.state = target.hp <= 0 ? 'defeated' : 'defence';
+    target.defenceTimer = target.hp <= 0 ? 0 : 0.7;
     abilityCooldown = 5.5;
     if (target.hp <= 0) {
       target.defeated = true;
@@ -363,23 +365,43 @@ export function createGameplayV8(options) {
     const actor = enemy.actor, p = actor.group.position, playerPos = player.position;
     if (!actor.group.visible || enemy.defeated) return;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    enemy.defenceTimer = Math.max(0, enemy.defenceTimer - dt);
     enemy.think -= dt;
     const d = distance(p, playerPos);
-    if (enemy.think <= 0) {
+    if (enemy.definition.id === 'hollow') {
+      const phase = enemy.hp / Math.max(1, enemy.maxHp) <= 0.3 ? 3 : enemy.hp / Math.max(1, enemy.maxHp) <= 0.65 ? 2 : 1;
+      if (phase !== enemy.phase) {
+        enemy.phase = phase;
+        enemy.tier.speed = REGION_TIERS[5].speed * (phase === 3 ? 1.2 : phase === 2 ? 1.08 : 1);
+        enemy.tier.damage = REGION_TIERS[5].damage * (phase === 3 ? 1.22 : phase === 2 ? 1.1 : 1);
+        enemy.tier.cooldown = REGION_TIERS[5].cooldown * (phase === 3 ? 0.78 : phase === 2 ? 0.9 : 1);
+        toast('The Hollow King enters phase ' + phase + '. Watch his movements.');
+      }
+    }
+    if (enemy.think <= 0 && enemy.defenceTimer <= 0) {
       enemy.think = lowPower ? 0.22 : 0.14;
+      const allyAlert = enemyRuntime.some(ally => ally !== enemy && !ally.defeated && ally.actor.group.visible && ['alert','pursuit','engagement'].includes(ally.state) && distance(p, ally.actor.group.position) < 22);
       if (d <= enemy.tier.detection && hasLineOfSight(p, playerPos)) {
         enemy.lastSeen = { x: playerPos.x, z: playerPos.z };
         if (enemy.state === 'idle') enemy.state = 'alert';
         else if (d > 2.5) enemy.state = 'pursuit';
         else enemy.state = 'engagement';
       } else if (enemy.lastSeen) enemy.state = 'search';
+      else if (allyAlert && d <= enemy.tier.detection * 1.35) { enemy.state = 'alert'; enemy.lastSeen = { x: playerPos.x, z: playerPos.z }; }
       else enemy.state = 'idle';
       if (enemy.state === 'alert' && !enemy.alertShown) {
         enemy.alertShown = true;
         toast(enemy.definition.name + ' has noticed you.');
       }
     }
-    if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
+    if (enemy.defenceTimer > 0) {
+      enemy.state = 'defence';
+      const sideX = -(playerPos.z - p.z) / Math.max(0.01, d);
+      const sideZ = (playerPos.x - p.x) / Math.max(0.01, d);
+      p.x += sideX * enemy.tier.speed * 0.42 * dt;
+      p.z += sideZ * enemy.tier.speed * 0.42 * dt;
+      actor.setLocomotion(enemy.tier.speed * 0.42, { grounded: true, dt });
+    } else if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
       const goal = enemy.state === 'search' && enemy.lastSeen ? enemy.lastSeen : playerPos;
       if (enemy.state === 'search' && distance(p, goal) < 1.3) { enemy.lastSeen = null; enemy.state = 'return'; }
       else steer(enemy, dt, goal);
@@ -399,7 +421,7 @@ export function createGameplayV8(options) {
       actor.setLocomotion(0, { grounded: true, dt });
     }
 
-    if (d <= 2.5 && enemy.cooldown <= 0 && !enemy.defeated) {
+    if (d <= 2.5 && enemy.cooldown <= 0 && !enemy.defeated && hasLineOfSight(p, playerPos)) {
       enemy.attackWindup += dt;
       if (enemy.attackWindup >= 0.38) {
         enemy.attackWindup = 0;
