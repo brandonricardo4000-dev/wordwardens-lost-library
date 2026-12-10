@@ -313,6 +313,9 @@ export class Multiplayer {
     actor.setLocomotion(0, { grounded: true, dt: 0.016 });
     const nameplate = makeNameplate(player.displayName);
     actor.group.add(nameplate);
+    const armorGroup = new THREE.Group();
+    armorGroup.name = 'REMOTE_WARDEN_ARMOUR';
+    actor.visualRoot.add(armorGroup);
     this.remotes.set(player.id, {
       actor,
       nameplate,
@@ -329,6 +332,7 @@ export class Multiplayer {
 
   applyRemoteArmor(remote, mask = 0) {
     if (!remote?.armorGroup) return;
+    for (const child of remote.armorGroup.children) { child.geometry?.dispose?.(); if (Array.isArray(child.material)) child.material.forEach(material => material.dispose()); else child.material?.dispose?.(); }
     remote.armorGroup.clear();
     remote.armorMask = mask;
     const material = color => new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4 });
@@ -346,7 +350,9 @@ export class Multiplayer {
   }
 
   setArmorMask(mask = 0) {
-    this.armorMask = Math.max(0, Math.min(63, Number(mask) || 0));
+    const nextMask = Math.max(0, Math.min(63, Number(mask) || 0));
+    if (nextMask === this.armorMask) return;
+    this.armorMask = nextMask;
     if (this.room && this.snapshot.started) {
       const local = this.getLocalPlayer();
       if (local) this.room.send('move', { x: Number(local.x) || 0, z: Number(local.z) || 0, rotationY: Number(local.rotationY) || 0, armorMask: this.armorMask });
