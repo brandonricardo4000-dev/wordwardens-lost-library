@@ -103,6 +103,7 @@ export function createGameplayV8(options) {
   const abilityCooldowns = {};
   let overlay = null;
   let status = null;
+  let enemySyncTimer = 0;
   const armourVisual = new THREE.Group();
   armourVisual.name = 'WORDWARDENS_HOLY_ARMOUR';
   player.actor?.visualRoot?.add(armourVisual);
@@ -459,8 +460,21 @@ export function createGameplayV8(options) {
     } else actor.setLocomotion(0, { grounded: true, dt });
   }
 
+  function getEnemyTarget(enemy) {
+    if (multiplayer?.active) {
+      const candidates = (multiplayer.snapshot.players || []).filter(item => item.connected);
+      let best = null, bestDistance = Infinity;
+      for (const candidate of candidates) {
+        const d = distance(enemy.actor.group.position, candidate);
+        if (d < bestDistance) { bestDistance = d; best = candidate; }
+      }
+      if (best) return { position: { x: best.x, z: best.z }, id: best.id };
+    }
+    return { position: player.position, id: multiplayer?.room?.sessionId || '' };
+  }
+
   function updateEnemy(enemy, dt, now) {
-    const actor = enemy.actor, p = actor.group.position, playerPos = player.position;
+    const actor = enemy.actor, p = actor.group.position, combatTarget = getEnemyTarget(enemy), playerPos = combatTarget.position;
     if (!actor.group.visible || enemy.defeated) return;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     enemy.defenceTimer = Math.max(0, enemy.defenceTimer - dt);
@@ -543,7 +557,7 @@ export function createGameplayV8(options) {
         actor.play('attack', true);
         const damage = Math.max(2, Math.round((enemy.definition.id === 'hollow' ? 13 : 7) * enemy.tier.damage - totalStats().defence * 0.35));
         if (multiplayer?.active) {
-          multiplayer.enemyStrike(enemy.definition.id);
+          multiplayer.enemyStrike(enemy.definition.id, combatTarget.id);
           return;
         }
         const shielded = shieldTime > 0 ? damage * 0.55 : 0;
@@ -582,7 +596,19 @@ export function createGameplayV8(options) {
     }
     prayerCooldown = Math.max(0, prayerCooldown - dt);
     for (const key of Object.keys(abilityCooldowns)) abilityCooldowns[key] = Math.max(0, abilityCooldowns[key] - dt);
+    if (multiplayer?.active && !multiplayer.snapshot.isHost) {
+      const nearestRemote = findTarget(13);
+      if (status && nearestRemote) renderEnemyStatus(nearestRemote);
+      return;
+    }
     for (const enemy of enemyRuntime) updateEnemy(enemy, dt, now);
+    if (multiplayer?.active && multiplayer.snapshot.isHost) {
+      enemySyncTimer -= dt;
+      if (enemySyncTimer <= 0) {
+        enemySyncTimer = 0.14;
+        multiplayer.syncEnemyPositions(enemyRuntime.map(enemy => ({ id: enemy.definition.id, x: enemy.actor.group.position.x, z: enemy.actor.group.position.z, rotationY: enemy.actor.group.rotation.y, state: enemy.state })));
+      }
+    }
     const nearest = findTarget(13);
     if (status && nearest) renderEnemyStatus(nearest);
     else if (status) status.textContent = 'Region threat: ' + nearestRegion(player.position).label + ' · ' + nearestRegion(player.position).name;
@@ -629,6 +655,9 @@ export function createGameplayV8(options) {
         if (!enemy) continue;
         enemy.hp = clamp(Number(record.hp) || 0, 0, Number(record.maxHp) || enemy.maxHp);
         enemy.maxHp = Number(record.maxHp) || enemy.maxHp;
+        if (Number.isFinite(record.x) && Number.isFinite(record.z)) enemy.actor.group.position.set(record.x, enemy.actor.group.position.y, record.z);
+        if (Number.isFinite(record.rotationY)) enemy.actor.group.rotation.y = record.rotationY;
+        if (record.state) enemy.state = record.state;
         if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
       }
     },
