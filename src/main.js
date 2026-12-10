@@ -90,7 +90,7 @@ function nearestTarget(){
 function dialogueOpen(name,text,role){UI.dialogue(name,text,role);paused=true;modalOpen=true;}
 function openPuzzle(data,onSolved){
  paused=true;modalOpen=true;
- UI.renderPuzzle(data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
+ UI.renderPuzzle(gameplay?.preparePuzzle(data)||data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
 }
 let pendingSolved=null;
 function restoreSeals(){
@@ -133,7 +133,9 @@ function interact(id){
 
 let lastKnownLevel=null;
 function updateVitals(){
- UI.updateVitals(state.hp,state.xp);
+ const maxHealth=100+(gameplay?.getStats?.().health||0);
+ UI.updateVitals(Math.min(100,state.hp/Math.max(1,maxHealth)*100),state.xp);
+ $('healthText').textContent=Math.ceil(state.hp);
  const level=getLevelInfo(state.xp);
  $('xpText').textContent=level.title.toUpperCase()+' · '+state.xp+' XP';
  $('xpBar').style.width=level.progress+'%';
