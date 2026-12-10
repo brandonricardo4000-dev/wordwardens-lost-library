@@ -220,3 +220,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
  .v8-combat-buttons{gap:5px}
  .v8-combat-buttons button{min-width:86px!important;min-height:37px!important;font-size:7px!important}
 }
+
+.v8-ability-heading{margin:18px 0 9px;color:#83673c;font:800 10px/1.2 Cinzel,serif;letter-spacing:.14em}
+.v8-abilities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.v8-ability-card{display:grid;gap:7px;padding:12px;border:1px solid #9e895f66;border-radius:9px;background:#f4ead6}
+.v8-ability-card>b{font:700 11px Cinzel,serif;color:#314347}
+.v8-ability-card>small{font-size:8px;color:#92723f;letter-spacing:.06em}
+.v8-ability-card>p{margin:0;min-height:34px;font-size:9px;line-height:1.45;color:#68746d}
+.v8-ability-action{padding:9px 8px;border:1px solid #9b8557;border-radius:7px;background:#30494a;color:#f5ead3;font-size:8px;font-weight:800;letter-spacing:.08em}
+@media(max-width:650px){.v8-abilities{grid-template-columns:1fr}}
