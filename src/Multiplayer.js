@@ -63,6 +63,7 @@ export class Multiplayer {
     this.startedNotified = false;
     this.uiSignature = '';
     this.armorMask = 0;
+    this.lastSentArmorMask = -1;
     this.snapshot = this.emptySnapshot();
   }
 
@@ -206,6 +207,7 @@ export class Multiplayer {
       this.remotes.delete(sessionId);
     }
     this.room = null;
+    this.lastSentArmorMask = -1;
     this.startedNotified = false;
     this.snapshot = this.emptySnapshot();
     this.uiSignature = '';
@@ -351,9 +353,9 @@ export class Multiplayer {
 
   setArmorMask(mask = 0) {
     const nextMask = Math.max(0, Math.min(63, Number(mask) || 0));
-    if (nextMask === this.armorMask) return;
     this.armorMask = nextMask;
-    if (this.room && this.snapshot.started) {
+    if (this.room && this.snapshot.started && this.lastSentArmorMask !== nextMask) {
+      this.lastSentArmorMask = nextMask;
       const local = this.getLocalPlayer();
       if (local) this.room.send('move', { x: Number(local.x) || 0, z: Number(local.z) || 0, rotationY: Number(local.rotationY) || 0, armorMask: this.armorMask });
     }
