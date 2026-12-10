@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
-import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
+import {GUARDIANS,FINAL_TRIAL,GUARDIAN_QUESTION_POOLS} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
 import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
@@ -110,7 +110,7 @@ function interact(id){
   return;
  }
  const g=GUARDIANS.find(x=>x.id===id);
- if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}openPuzzle(g,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;gameplay?.grantReward('guardian',id);save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('idle');guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
+ if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}const pool=GUARDIAN_QUESTION_POOLS[id]||[];const challenge=pool.length?{...g,type:'review',questions:[...pool].sort(()=>Math.random()-.5).slice(0,3),story:g.story+' Answer three questions from Scripture to restore this Echo Seal.',prompt:'Show what you understand from the biblical witness.'}:g;openPuzzle(challenge,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;gameplay?.grantReward('guardian',id);save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('idle');guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
  const clue=world.markers.find(x=>x.id===id);
  if(clue?.coopStation){multiplayer.activateStation(clue.coopStation,clue.plate);return;}
  if(clue){
