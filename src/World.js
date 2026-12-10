@@ -307,19 +307,203 @@ export class World{
   return this.gltf[id];
  }
  spawnCharacter(gltf){
-  const model=SkeletonUtils.clone(gltf.scene),box=new THREE.Box3().setFromObject(model),h=Math.max(.1,box.max.y-box.min.y),scale=1.78/h;model.scale.setScalar(scale);model.position.y=-box.min.y*scale;
-  const group=new THREE.Group();group.add(model);this.scene.add(group);
-  const mixer=new THREE.AnimationMixer(model),actions={};for(const clip of gltf.animations||[])actions[clip.name.toLowerCase()]=mixer.clipAction(clip);
-  const actor={group,model,mixer,actions,active:null};
-  actor.play=(name,once=false)=>{const key=Object.keys(actions).find(k=>k===name.toLowerCase())||Object.keys(actions).find(k=>k.startsWith(name.toLowerCase()))||'idle';const next=actions[key];if(!next)return;if(actor.active===next&&next.isRunning())return;actor.active?.fadeOut(.16);next.reset();next.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.fadeIn(.16).play();actor.active=next;};
-  actor.play('idle');this.mixers.push({mixer,group});return actor;
+  const model=SkeletonUtils.clone(gltf.scene);
+  const box=new THREE.Box3().setFromObject(model);
+  const height=Math.max(.1,box.max.y-box.min.y),scale=1.78/height;
+  model.scale.setScalar(scale);model.position.y=-box.min.y*scale;
+
+  const group=new THREE.Group();
+  const visualRoot=new THREE.Group();
+  visualRoot.add(model);group.add(visualRoot);this.scene.add(group);
+
+  const mixer=new THREE.AnimationMixer(model),actions={};
+  for(const clip of gltf.animations||[])actions[clip.name.toLowerCase()]=mixer.clipAction(clip);
+
+  const locomotion={
+   idle:actions.idle||null,
+   walk:actions.walk||null,
+   run:actions.run||null
+  };
+  const locomotionWeights={idle:1,walk:0,run:0};
+  for(const [name,action] of Object.entries(locomotion)){
+   if(!action)continue;
+   action.reset();
+   action.enabled=true;
+   action.setLoop(THREE.LoopRepeat,Infinity);
+   action.clampWhenFinished=false;
+   action.setEffectiveTimeScale(1);
+   action.setEffectiveWeight(name==='idle'?1:0);
+   action.play();
+  }
+
+  const bones=[];
+  model.traverse(object=>{if(object.isBone)bones.push(object);});
+  const namedBones=bones.map(bone=>({
+   bone,
+   name:String(bone.name||'').toLowerCase().replace(/[^a-z0-9]/g,'')
+  }));
+  const pickBone=(patterns)=>namedBones.find(item=>patterns.some(pattern=>pattern.test(item.name)))?.bone||null;
+  const jumpJoints={
+   leftThigh:pickBone([/leftupleg/,/leftupperleg/,/leftthigh/,/thighleft$/,/thighl$/]),
+   rightThigh:pickBone([/rightupleg/,/rightupperleg/,/rightthigh/,/thighright$/,/thighr$/]),
+   leftCalf:pickBone([/leftlowerleg/,/leftcalf/,/leftleg$/, /calfleft$/,/calfl$/]),
+   rightCalf:pickBone([/rightlowerleg/,/rightcalf/,/rightleg$/, /calfright$/,/calfr$/]),
+   leftUpperArm:pickBone([/leftupperarm/,/leftarm$/, /upperarmleft$/,/upperarml$/]),
+   rightUpperArm:pickBone([/rightupperarm/,/rightarm$/, /upperarmright$/,/upperarmr$/]),
+   leftForearm:pickBone([/leftforearm/,/leftlowerarm/,/forearmleft$/]),
+   rightForearm:pickBone([/rightforearm/,/rightlowerarm/,/forearmright$/])
+  };
+
+  const actor={
+   group,visualRoot,model,mixer,actions,locomotion,locomotionWeights,
+   active:null,proceduralApplied:[],jumpJoints,
+   motion:{speed:0,grounded:true,verticalVelocity:0,turn:0,landing:0,phase:0,airborne:false,sprintBlend:0}
+  };
+
+  actor.setLocomotion=(speed,options={})=>{
+   const dt=Math.max(.001,Number(options.dt)||.016);
+   const grounded=options.grounded!==false;
+   const verticalVelocity=Number(options.verticalVelocity)||0;
+   const sprinting=!!options.sprinting;
+   const turn=THREE.MathUtils.clamp(Number(options.turn)||0,-1,1);
+   if(actor.active&&!Object.values(locomotion).includes(actor.active)){
+    actor.active.fadeOut(.2);actor.active=null;
+   }
+
+   const safeSpeed=Math.max(0,Number(speed)||0);
+   const moving=THREE.MathUtils.smoothstep(safeSpeed,.22,1.65);
+   const sprintTarget=sprinting?1:0;
+   actor.motion.sprintBlend=THREE.MathUtils.damp(actor.motion.sprintBlend,sprintTarget,7.5,dt);
+   const speedRun=THREE.MathUtils.smoothstep(safeSpeed,5.7,7.8);
+   const runBlend=Math.max(actor.motion.sprintBlend,speedRun);
+   const airWeight=grounded?1:.18;
+   const walkWeight=moving*(1-runBlend)*airWeight;
+   const runWeight=moving*runBlend*airWeight;
+   const targets={
+    idle:1-walkWeight-runWeight,
+    walk:walkWeight,
+    run:runWeight
+   };
+
+   const weightRate=grounded?10.5:7;
+   for(const name of ['idle','walk','run']){
+    const action=locomotion[name];
+    if(!action)continue;
+    if(!action.isRunning())action.play();
+    const current=locomotionWeights[name]??0;
+    const next=THREE.MathUtils.damp(current,targets[name],weightRate,dt);
+    locomotionWeights[name]=next;
+    action.enabled=true;
+    action.setEffectiveWeight(next);
+   }
+
+   if(locomotion.walk){
+    locomotion.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(safeSpeed/4.65,.68,1.28));
+   }
+   if(locomotion.run){
+    locomotion.run.setEffectiveTimeScale(THREE.MathUtils.clamp(safeSpeed/7.45,.78,1.25));
+   }
+
+   actor.motion.speed=safeSpeed;
+   actor.motion.grounded=grounded;
+   actor.motion.verticalVelocity=verticalVelocity;
+   actor.motion.turn=turn;
+   actor.motion.landing=Math.max(actor.motion.landing,Number(options.landing)||0);
+   actor.motion.airborne=!grounded;
+   actor.motion.phase+=dt*Math.min(12,safeSpeed*1.8);
+
+   const forwardLean=grounded
+    ?-Math.min(.065,safeSpeed*.008)
+    :(verticalVelocity>1.25?-.12:verticalVelocity<-.75?.075:-.025);
+   const turnLean=-turn*.085;
+   const impact=actor.motion.landing;
+   const targetY=grounded?1-impact*.095:(verticalVelocity>1.25?1.035:.99);
+   const targetXZ=grounded?1+impact*.045:(verticalVelocity>1.25?.985:1.005);
+   const poseBlend=1-Math.exp(-12*dt);
+   visualRoot.rotation.x=THREE.MathUtils.lerp(visualRoot.rotation.x,forwardLean,poseBlend);
+   visualRoot.rotation.z=THREE.MathUtils.lerp(visualRoot.rotation.z,turnLean,poseBlend);
+   visualRoot.scale.y=THREE.MathUtils.lerp(visualRoot.scale.y,targetY,1-Math.exp(-18*dt));
+   visualRoot.scale.x=THREE.MathUtils.lerp(visualRoot.scale.x,targetXZ,1-Math.exp(-18*dt));
+   visualRoot.scale.z=THREE.MathUtils.lerp(visualRoot.scale.z,targetXZ,1-Math.exp(-18*dt));
+   visualRoot.position.y=THREE.MathUtils.lerp(
+    visualRoot.position.y,
+    grounded?Math.sin(actor.motion.phase)*moving*.018:0,
+    poseBlend
+   );
+   actor.motion.landing=Math.max(0,impact-dt*5.5);
+  };
+
+  actor.clearProceduralPose=()=>{
+   for(const item of actor.proceduralApplied){
+    item.bone.quaternion.multiply(item.inverse).normalize();
+   }
+   actor.proceduralApplied.length=0;
+  };
+  actor.applyProceduralPose=()=>{
+   if(!actor.motion.airborne)return;
+   const rise=THREE.MathUtils.clamp((actor.motion.verticalVelocity+1.8)/8,0,1);
+   const fall=THREE.MathUtils.clamp((-actor.motion.verticalVelocity)/8,0,1);
+   const tuck=.22+rise*.18+fall*.14;
+   const jointOffsets=[
+    [jumpJoints.leftThigh,.25+tuck*.45],
+    [jumpJoints.rightThigh,.25+tuck*.45],
+    [jumpJoints.leftCalf,-.42-tuck*.55],
+    [jumpJoints.rightCalf,-.42-tuck*.55],
+    [jumpJoints.leftUpperArm,-.16-rise*.22],
+    [jumpJoints.rightUpperArm,-.16-rise*.22],
+    [jumpJoints.leftForearm,-.18],
+    [jumpJoints.rightForearm,-.18]
+   ];
+   const axis=new THREE.Vector3(1,0,0);
+   for(const [bone,angle] of jointOffsets){
+    if(!bone||Math.abs(angle)<.001)continue;
+    const offset=new THREE.Quaternion().setFromAxisAngle(axis,angle);
+    bone.quaternion.multiply(offset).normalize();
+    actor.proceduralApplied.push({bone,inverse:offset.clone().invert()});
+   }
+  };
+
+  actor.play=(name,once=false)=>{
+   const requested=String(name||'idle').toLowerCase();
+   if(requested==='idle'||requested==='walk'||requested==='run'){
+    actor.setLocomotion(requested==='idle'?0:requested==='walk'?3.5:7.8,{
+     grounded:true,sprinting:requested==='run',dt:.18
+    });
+    return;
+   }
+   const key=Object.keys(actions).find(k=>k===requested)
+    ||Object.keys(actions).find(k=>k.startsWith(requested));
+   const next=key?actions[key]:null;
+   if(!next)return;
+   if(actor.active===next&&next.isRunning())return;
+   for(const [locName,action] of Object.entries(locomotion)){
+    if(action){
+     action.fadeOut(.2);
+     locomotionWeights[locName]=0;
+    }
+   }
+   if(actor.active&&actor.active!==next)actor.active.crossFadeTo(next,.22,false);
+   else next.fadeIn(.22);
+   next.reset();next.enabled=true;
+   next.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);
+   next.clampWhenFinished=once;
+   next.setEffectiveTimeScale(1);
+   next.play();
+   actor.active=next;
+  };
+
+  actor.setLocomotion(0,{grounded:true,dt:.016});
+  this.mixers.push({mixer,group,actor});
+  return actor;
  }
  update(dt,time,focusPosition=null){
   this.time=time;
   for(const item of this.mixers){
    if(!item.group.visible)continue;
    if(focusPosition&&item.group.position.distanceToSquared(focusPosition)>52*52)continue;
+   item.actor?.clearProceduralPose?.();
    item.mixer.update(dt);
+   item.actor?.applyProceduralPose?.();
   }
   if(this.waystone){this.waystone.core.rotation.y+=dt*.38;this.waystone.core.position.y=1.2+Math.sin(time*1.6)*.06;}
   if(this.dust)this.dust.rotation.y=time*.006;
