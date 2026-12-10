@@ -232,3 +232,25 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 
 .v8-combat-buttons{display:grid;grid-template-columns:repeat(2,minmax(72px,1fr));gap:5px}
 .v8-combat-buttons button{min-width:72px!important;width:100%}
+
+/* V9 direction: calm, knowledge-first exploration and compact mobile controls */
+@media (pointer:coarse),(max-width:760px){
+ .touch-controls{left:10px;right:10px;bottom:42px;align-items:flex-end}
+ .move-stick{width:82px;height:82px;opacity:.82}
+ .move-stick:before{width:54px;height:54px}
+ .move-stick span{width:34px;height:34px}
+ .touch-buttons{flex-direction:row;gap:6px;align-items:flex-end}
+ .touch-buttons button,.touch-buttons button:first-child{min-width:0;width:54px;min-height:34px;padding:6px 7px;border-radius:9px;font-size:7px;letter-spacing:.04em}
+ .touch-buttons button:first-child{width:78px}
+ .interaction{bottom:128px;padding:8px 12px;font-size:10px}
+ .minimap{bottom:142px;width:96px}
+ .hud nav{gap:2px}
+ .hud nav button{padding:6px 7px;font-size:7px}
+}
+@media(max-width:440px){
+ .move-stick{width:76px;height:76px}
+ .move-stick:before{width:50px;height:50px}
+ .move-stick span{width:31px;height:31px}
+ .touch-buttons button,.touch-buttons button:first-child{min-height:32px}
+ .touch-buttons button:first-child{width:72px}
+}
