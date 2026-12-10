@@ -144,7 +144,7 @@ export class World{
      -4.08,5.23,zz, 4.08,5.23,zz, 0,7.25,zz
     ],3));
     geo.setIndex([0,1,2]);geo.computeVertexNormals();
-    const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;
+    const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;this.cameraMeshes.push(gable);
    }
    // Tiled roof planes and ridge beam.
    const leftRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,-2.25,6.27,0);
