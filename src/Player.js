@@ -259,8 +259,8 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(spawn.x+1.0,spawn.y+2.75,spawn.z+4.55,
-   spawn.x,spawn.y+1.12,spawn.z,false);
+  controls.setLookAt(spawn.x+1.15,spawn.y+4.0,spawn.z+7.0,
+   spawn.x,spawn.y+1.15,spawn.z,false);
   physics.step();
 
   window.addEventListener('keydown',e=>{
