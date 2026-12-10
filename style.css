@@ -177,3 +177,46 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 .coop-panel button:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.65)}
 .coop-panel button:not(:disabled):hover{filter:brightness(1.12);border-color:#b28d4b}
 @media(max-width:700px){.coop-trial-list{grid-template-columns:1fr}.coop-roster{grid-template-columns:1fr}.coop-footer{align-items:stretch;flex-direction:column}.coop-footer>div{display:grid;grid-template-columns:1fr 1.4fr}.coop-footer>div button{min-width:0!important}.coop-hud{left:9px;bottom:150px;max-width:190px;padding:8px 10px;font-size:8px}.coop-join{min-width:100%}}
+
+
+/* V8 combat and Armoury */
+.v8-enemy-status{position:absolute;top:112px;left:50%;transform:translateX(-50%);z-index:8;max-width:min(82vw,520px);padding:8px 13px;border:1px solid #d8bd7d66;border-radius:8px;background:#101d21dc;color:#f1e5ca;font-size:9px;font-weight:800;letter-spacing:.1em;text-align:center;pointer-events:none;backdrop-filter:blur(8px)}
+.v8-combat-buttons{display:flex;gap:7px;flex-direction:column;pointer-events:auto}
+.v8-combat-buttons button{min-width:104px!important;min-height:40px!important;padding:8px 10px!important;font-size:8px!important;letter-spacing:.08em}
+#v8WordButton{background:linear-gradient(135deg,#d8bd7a,#a47b40)!important;color:#202b2b!important;border-color:#e3c989!important}
+#v8StrikeButton{background:#243d40!important;color:#f4e8d0!important}
+.v8-inventory-screen{z-index:10020}
+.v8-inventory{width:min(940px,96vw)!important;max-height:91vh!important;overflow:auto;padding:24px!important}
+.v8-inventory>header{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.v8-inventory>header small{font-size:8px;letter-spacing:.16em;color:#92713b;font-weight:800}
+.v8-inventory>header h2{font:700 22px Cinzel,serif;color:#2d3e40;margin:6px 0}
+.v8-inventory>header button{border:1px solid #a68c5d88;border-radius:8px;background:#e8dcc4;color:#3d4946;padding:8px 12px}
+.v8-resources{margin:13px 0;padding:12px 14px;border:1px solid #a88e5b66;border-radius:8px;background:#e6d9bd;color:#596259;font-size:9px;line-height:1.8;font-weight:800;letter-spacing:.06em}
+.v8-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.v8-item{min-width:0;padding:13px;border:1px solid #a68d5c66;border-radius:10px;background:#fff8e8}
+.v8-item>header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.v8-item>header b{font:700 12px Cinzel,serif;color:#304044}
+.v8-item>header small{flex:none;font-size:8px;letter-spacing:.08em;color:#8a6c39;text-align:right}
+.v8-item p{font-size:10px;line-height:1.5;color:#68746d;min-height:32px;margin:9px 0}
+.v8-item>small{display:block;font-size:8px;letter-spacing:.04em;color:#92723f}
+.v8-actions{display:flex;gap:7px;margin-top:11px}
+.v8-actions button{flex:1;padding:9px 7px;border:1px solid #a28a5c;border-radius:7px;background:#e9dfc9;color:#3b4b48;font-size:8px;font-weight:800;letter-spacing:.07em}
+.v8-actions .v8-upgrade{background:#294344;color:#f3e8d1;border-color:#54716a}
+.v8-actions button:disabled{opacity:.48;cursor:not-allowed}
+.v8-item.rarity-uncommon{border-color:#8a9c7c}
+.v8-item.rarity-rare{border-color:#7799b2}
+.v8-item.rarity-epic{border-color:#a18ab7}
+.v8-item.rarity-legendary{border-color:#c19a4c;box-shadow:inset 0 0 0 1px #c19a4c55}
+.v8-prayer{display:grid;gap:5px;margin-top:13px;padding:12px 14px;border-left:3px solid #b49355;background:#eee2c9;color:#4e5b54}
+.v8-prayer b{font-size:9px;letter-spacing:.12em;color:#806236}
+.v8-prayer span,.v8-inventory>footer small{font-size:9px;line-height:1.5;color:#69756d}
+.v8-inventory>footer{margin-top:12px}
+@media(max-width:650px){
+ .v8-inventory{padding:16px!important}
+ .v8-inventory>header h2{font-size:17px}
+ .v8-grid{grid-template-columns:1fr}
+ .v8-item p{min-height:0}
+ .v8-enemy-status{top:125px;font-size:8px}
+ .v8-combat-buttons{gap:5px}
+ .v8-combat-buttons button{min-width:86px!important;min-height:37px!important;font-size:7px!important}
+}
