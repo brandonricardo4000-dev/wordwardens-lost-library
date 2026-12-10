@@ -260,7 +260,7 @@ export class Multiplayer {
     }
 
     const enemies = [];
-    state.enemies?.forEach((enemy, id) => enemies.push({ id, hp: Number(enemy.hp) || 0, maxHp: Number(enemy.maxHp) || 1, defeated: !!enemy.defeated, x: Number(enemy.x) || 0, z: Number(enemy.z) || 0, rotationY: Number(enemy.rotationY) || 0, state: enemy.state || 'idle' }));
+    state.enemies?.forEach((enemy, id) => enemies.push({ id, hp: Number(enemy.hp) || 0, maxHp: Number(enemy.maxHp) || 1, defeated: !!enemy.defeated, x: Number(enemy.x) || 0, z: Number(enemy.z) || 0, rotationY: Number(enemy.rotationY) || 0, state: enemy.state || 'idle', phase: Number(enemy.phase) || 1 }));
     const stations = {
       scriptorium: !!state.scriptoriumComplete,
       grove: !!state.echoPlatesComplete,
@@ -416,7 +416,7 @@ export class Multiplayer {
 
   syncEnemyPositions(enemies = []) {
     if (!this.room || !this.snapshot.started || !this.snapshot.isHost) return false;
-    this.room.send('combat:enemyPositions', { enemies: enemies.slice(0, 5).map(enemy => ({ id: enemy.id, x: enemy.x, z: enemy.z, rotationY: enemy.rotationY, state: enemy.state })) });
+    this.room.send('combat:enemyPositions', { enemies: enemies.slice(0, 5).map(enemy => ({ id: enemy.id, x: enemy.x, z: enemy.z, rotationY: enemy.rotationY, state: enemy.state, phase: enemy.phase || 1 })) });
     return true;
   }
 
