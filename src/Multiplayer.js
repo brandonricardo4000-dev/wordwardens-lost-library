@@ -373,6 +373,12 @@ export class Multiplayer {
     return true;
   }
 
+  supportTeam() {
+    if (!this.room || !this.snapshot.started) return false;
+    this.room.send('combat:support');
+    return true;
+  }
+
   setReady(ready) {
     if (!this.room || this.snapshot.started) return;
     this.room.send('ready', { ready: !!ready });
