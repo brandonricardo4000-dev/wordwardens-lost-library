@@ -1,0 +1,448 @@
+import * as THREE from 'three';
+
+export const REGION_TIERS = [
+  { id: 'town', name: 'Old Town', tier: 1, label: 'NOVICE', health: 0.78, damage: 0.62, speed: 1.9, detection: 12, cooldown: 2.25 },
+  { id: 'fields', name: 'Windmill Fields', tier: 2, label: 'INITIATE', health: 0.95, damage: 0.82, speed: 2.25, detection: 15, cooldown: 1.95 },
+  { id: 'grove', name: 'Whispering Grove', tier: 3, label: 'DISCIPLE', health: 1.12, damage: 1, speed: 2.55, detection: 18, cooldown: 1.7 },
+  { id: 'scriptorium', name: 'The Scriptorium', tier: 4, label: 'GUARDIAN', health: 1.32, damage: 1.16, speed: 2.75, detection: 20, cooldown: 1.55 },
+  { id: 'mine', name: 'Old Mine', tier: 5, label: 'CHAMPION', health: 1.55, damage: 1.34, speed: 3.05, detection: 22, cooldown: 1.4 },
+  { id: 'fortress', name: 'Shadow Fortress', tier: 6, label: 'LEGENDARY', health: 1.9, damage: 1.55, speed: 3.25, detection: 25, cooldown: 1.25 }
+];
+
+export const ARMOUR = [
+  { id: 'helmet', name: 'Helmet of Salvation', slot: 'HEAD', verse: 'Ephesians 6:17', description: 'Guards vitality and steadies the mind against fear and confusion.', stats: { health: 18, defence: 2 }, ability: 'Salvation Ward', material: 0xc9ad73 },
+  { id: 'breastplate', name: 'Breastplate of Righteousness', slot: 'CHEST', verse: 'Ephesians 6:14', description: 'A steadfast defence against physical harm and corruption.', stats: { defence: 8, health: 8 }, ability: 'Righteous Guard', material: 0x9aa7a0 },
+  { id: 'belt', name: 'Belt of Truth', slot: 'BELT', verse: 'Ephesians 6:14', description: 'Strengthens discernment and improves the clarity of Scripture clues.', stats: { wisdom: 8, defence: 2 }, ability: 'Clear Witness', material: 0xd6b86e },
+  { id: 'boots', name: 'Shoes of the Gospel of Peace', slot: 'BOOTS', verse: 'Ephesians 6:15', description: 'Supports swift, steady movement and measured evasion.', stats: { speed: 0.45, defence: 2 }, ability: 'Peaceful Stride', material: 0x8a9a83 },
+  { id: 'shield', name: 'Shield of Faith', slot: 'SHIELD', verse: 'Ephesians 6:16', description: 'Absorbs a portion of incoming harm before the guard is depleted.', stats: { defence: 6, health: 4 }, ability: 'Faith Barrier', material: 0x668d88 },
+  { id: 'sword', name: 'Sword of the Spirit', slot: 'WEAPON', verse: 'Ephesians 6:17', description: 'The Word of God; its strength grows through understanding and faithful practice.', stats: { power: 12, wisdom: 3 }, ability: 'Word of Power', material: 0xb98d4e }
+];
+
+const RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'];
+const COSTS = [0, 2, 4, 7, 11];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function nearestRegion(point) {
+  const regions = [
+    { id: 'town', x: 0, z: 4 },
+    { id: 'fields', x: -34, z: -5 },
+    { id: 'grove', x: -34, z: -28 },
+    { id: 'scriptorium', x: -51, z: 35 },
+    { id: 'mine', x: 28, z: -23 },
+    { id: 'fortress', x: 54, z: -8 }
+  ];
+  let best = regions[0];
+  for (const region of regions) if (distance(point, region) < distance(point, best)) best = region;
+  return REGION_TIERS.find(tier => tier.id === best.id) || REGION_TIERS[0];
+}
+
+function ensureProgress(state) {
+  state.v8 ||= {};
+  const v8 = state.v8;
+  v8.resources ||= { fragments: 4, scrolls: 1, relics: 0, materials: 5, knowledge: 0 };
+  v8.levels ||= {};
+  v8.equipped ||= { helmet: 'helmet', breastplate: 'breastplate', belt: 'belt', boots: 'boots', shield: 'shield', sword: 'sword' };
+  v8.abilities ||= { prayer: true, light: false, faith: false, word: true, healing: false, armour: false, wisdom: false, unity: false };
+  v8.enemyHealth ||= {};
+  v8.unlocked ||= Object.fromEntries(ARMOUR.map(item => [item.id, true]));
+  for (const item of ARMOUR) v8.levels[item.id] = clamp(Number(v8.levels[item.id]) || 1, 1, 5);
+  return v8;
+}
+
+function makeButton(label, className, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+export function createGameplayV8(options) {
+  const { scene, player, state, enemies, world, save, updateVitals, toast, onPuzzleReady, lowPower = false } = options;
+  const progress = ensureProgress(state);
+  const enemyRuntime = enemies.map(entry => {
+    const base = entry.definition;
+    const tier = nearestRegion(base);
+    const maxHp = Math.round((base.id === 'hollow' ? 260 : 100) * tier.health);
+    const savedHp = progress.enemyHealth[base.id];
+    return {
+      ...entry, tier, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
+      state: 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
+      lastSeen: null, attackWindup: 0, defeated: false, alertShown: false,
+      desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
+    };
+  });
+
+  let uiOpen = false;
+  let abilityCooldown = 0;
+  let strikeCooldown = 0;
+  let shieldTime = 0;
+  let prayerCooldown = 0;
+  let overlay = null;
+  let status = null;
+  const armourVisual = new THREE.Group();
+  armourVisual.name = 'WORDWARDENS_HOLY_ARMOUR';
+  player.actor?.visualRoot?.add(armourVisual);
+
+  function totalStats() {
+    const totals = { health: 0, defence: 0, wisdom: 0, speed: 0, power: 0 };
+    for (const item of ARMOUR) {
+      if (progress.equipped[item.slot.toLowerCase()] !== item.id) continue;
+      const level = progress.levels[item.id] || 1;
+      const rarityBonus = Math.max(0, RARITIES.indexOf(rarity(item.id))) * 0.08;
+      for (const key of Object.keys(totals)) totals[key] += (item.stats[key] || 0) * (1 + (level - 1) * 0.18 + rarityBonus);
+    }
+    return totals;
+  }
+  function rarity(id) {
+    const level = progress.levels[id] || 1;
+    return RARITIES[Math.min(4, Math.floor((level - 1) / 1.25))];
+  }
+  function rebuildArmourVisual() {
+    armourVisual.clear();
+    const equipped = progress.equipped;
+    const metallic = (colour, roughness = 0.38) => new THREE.MeshStandardMaterial({ color: colour, metalness: 0.58, roughness, emissive: colour, emissiveIntensity: 0.055 });
+    const add = (geometry, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(sx, sy, sz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      armourVisual.add(mesh);
+    };
+    if (equipped.helmet) {
+      add(new THREE.SphereGeometry(0.25, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), metallic(0xc9ad73), 0, 1.66, 0, 1, 0.9, 1);
+      add(new THREE.BoxGeometry(0.34, 0.075, 0.32), metallic(0xe0c78e), 0, 1.56, 0.12);
+    }
+    if (equipped.breastplate) {
+      add(new THREE.BoxGeometry(0.72, 0.62, 0.32, 2, 2, 1), metallic(0x9aa7a0), 0, 1.05, 0, 1, 1, 1);
+      add(new THREE.SphereGeometry(0.19, 10, 8), metallic(0xc9ad73), -0.39, 1.28, 0, 1.25, 0.8, 1);
+      add(new THREE.SphereGeometry(0.19, 10, 8), metallic(0xc9ad73), 0.39, 1.28, 0, 1.25, 0.8, 1);
+    }
+    if (equipped.shield) {
+      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.1, 6), metallic(0x668d88));
+      shield.position.set(-0.54, 0.98, 0.08);
+      shield.rotation.z = Math.PI / 2.5;
+      armourVisual.add(shield);
+    }
+    if (equipped.sword) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.76, 0.045), metallic(0xb98d4e, 0.26));
+      blade.position.set(0.48, 0.9, -0.08);
+      blade.rotation.z = -0.24;
+      armourVisual.add(blade);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.12), metallic(0x61452e));
+      grip.position.set(0.48, 0.48, -0.08);
+      armourVisual.add(grip);
+    }
+    if (equipped.belt) add(new THREE.TorusGeometry(0.27, 0.045, 6, 16), metallic(0xd6b86e), 0, 0.83, 0, 1.25, 1, 0.75);
+    if (equipped.boots) {
+      add(new THREE.BoxGeometry(0.28, 0.22, 0.38), metallic(0x8a9a83), -0.16, 0.13, 0.02);
+      add(new THREE.BoxGeometry(0.28, 0.22, 0.38), metallic(0x8a9a83), 0.16, 0.13, 0.02);
+    }
+  }
+  rebuildArmourVisual();
+
+  function addReward(kind, source) {
+    const resources = progress.resources;
+    if (kind === 'guardian') {
+      resources.fragments += 2; resources.materials += 2; resources.knowledge += 1;
+      if (source === 'deceit' || source === 'despair') resources.scrolls += 1;
+    } else if (kind === 'boss') {
+      resources.fragments += 8; resources.materials += 8; resources.relics += 2; resources.scrolls += 3; resources.knowledge += 5;
+    } else {
+      resources.materials += 1; resources.knowledge += 1;
+    }
+    save();
+    renderInventory();
+  }
+
+  function upgrade(itemId) {
+    const item = ARMOUR.find(entry => entry.id === itemId);
+    if (!item) return;
+    const level = progress.levels[itemId] || 1;
+    if (level >= 5) { toast(item.name + ' has reached its highest level.'); return; }
+    const cost = COSTS[level];
+    const resources = progress.resources;
+    if (resources.fragments < cost || resources.materials < cost) {
+      toast('You need ' + cost + ' fragments and ' + cost + ' armour materials for this upgrade.');
+      return;
+    }
+    resources.fragments -= cost; resources.materials -= cost;
+    if (level >= 3 && resources.scrolls < 1) { toast('A Scripture scroll is also required from Level IV onward.'); resources.fragments += cost; resources.materials += cost; return; }
+    if (level >= 3) resources.scrolls -= 1;
+    progress.levels[itemId] = level + 1;
+    rebuildArmourVisual(); save(); renderInventory(); updateVitals();
+    toast(item.name + ' upgraded to Level ' + (level + 1) + '.');
+  }
+
+  function equip(itemId) {
+    const item = ARMOUR.find(entry => entry.id === itemId);
+    if (!item || !progress.unlocked[itemId]) return;
+    progress.equipped[item.slot.toLowerCase()] = itemId;
+    rebuildArmourVisual(); save(); renderInventory(); updateVitals();
+    toast(item.name + ' equipped.');
+  }
+
+  function ensureOverlay() {
+    if (overlay) return;
+    overlay = document.createElement('section');
+    overlay.className = 'screen modal hidden v8-inventory-screen';
+    overlay.id = 'v8Inventory';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = '<article class="v8-inventory"><header><div><small>EPHESIANS 6:10–18 · PROGRESSION</small><h2>THE ARMOURY OF THE WORD</h2></div><button type="button" data-v8-close aria-label="Close armoury">✕</button></header><div class="v8-resources" id="v8Resources"></div><div class="v8-grid" id="v8Grid"></div><div class="v8-prayer"><b>PRAYER & WATCHFULNESS</b><span>Ephesians 6:18 · A spiritual practice, not a physical armour piece. Prayer restores a small amount of spiritual energy and strengthens team support.</span></div><footer><small>Knowledge is the foundation of every upgrade. No equipment is sold for real money.</small></footer></article>';
+    document.body.append(overlay);
+    overlay.querySelector('[data-v8-close]').addEventListener('click', closeInventory);
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeInventory(); });
+  }
+
+  function renderInventory() {
+    if (!overlay) return;
+    const resources = progress.resources;
+    overlay.querySelector('#v8Resources').textContent =
+      'FRAGMENTS ' + resources.fragments + '  ·  SCROLLS ' + resources.scrolls + '  ·  RELICS ' + resources.relics + '  ·  MATERIALS ' + resources.materials + '  ·  KNOWLEDGE ' + resources.knowledge;
+    const grid = overlay.querySelector('#v8Grid');
+    grid.replaceChildren();
+    for (const item of ARMOUR) {
+      const level = progress.levels[item.id] || 1;
+      const card = document.createElement('div');
+      card.className = 'v8-item rarity-' + rarity(item.id).toLowerCase();
+      const heading = document.createElement('header');
+      const title = document.createElement('b'); title.textContent = item.name;
+      const tag = document.createElement('small'); tag.textContent = rarity(item.id) + ' · LEVEL ' + level;
+      heading.append(title, tag);
+      const desc = document.createElement('p'); desc.textContent = item.description;
+      const ref = document.createElement('small'); ref.textContent = item.verse + ' · ' + item.ability;
+      const actions = document.createElement('div'); actions.className = 'v8-actions';
+      const equipButton = makeButton(progress.equipped[item.slot.toLowerCase()] === item.id ? 'EQUIPPED' : 'EQUIP', 'v8-equip', () => equip(item.id));
+      equipButton.disabled = progress.equipped[item.slot.toLowerCase()] === item.id;
+      const upgradeButton = makeButton(level >= 5 ? 'MAX LEVEL' : 'UPGRADE · ' + COSTS[level] + ' EACH', 'v8-upgrade', () => upgrade(item.id));
+      upgradeButton.disabled = level >= 5;
+      actions.append(equipButton, upgradeButton);
+      card.append(heading, desc, ref, actions);
+      grid.append(card);
+    }
+  }
+
+  function openInventory() {
+    ensureOverlay(); renderInventory(); overlay.classList.remove('hidden'); uiOpen = true;
+    options.setPaused?.(true);
+  }
+  function closeInventory() {
+    if (!overlay) return;
+    overlay.classList.add('hidden'); uiOpen = false;
+    options.setPaused?.(false);
+  }
+
+  function createCombatControls() {
+    const nav = document.querySelector('.hud nav');
+    if (nav && !document.getElementById('v8ArmourButton')) {
+      const button = makeButton('ARMOUR', '', openInventory);
+      button.id = 'v8ArmourButton'; nav.insertBefore(button, nav.querySelector('#pauseBtn'));
+    }
+    const touch = document.querySelector('.touch-buttons');
+    if (touch && !document.getElementById('v8StrikeButton')) {
+      const actions = document.createElement('div'); actions.className = 'v8-combat-buttons';
+      const strike = makeButton('STRIKE', '', () => strike());
+      strike.id = 'v8StrikeButton';
+      const word = makeButton('WORD OF POWER', '', () => castWord());
+      word.id = 'v8WordButton';
+      actions.append(word, strike); touch.prepend(actions);
+    }
+  }
+
+  function findTarget(range = 3.5) {
+    let target = null, best = range;
+    for (const enemy of enemyRuntime) {
+      if (!enemy.actor.group.visible || enemy.defeated || enemy.hp <= 0) continue;
+      const d = distance(player.position, enemy.actor.group.position);
+      if (d < best) { best = d; target = enemy; }
+    }
+    return target;
+  }
+
+  function strike() {
+    if (strikeCooldown > 0 || uiOpen) return;
+    const target = findTarget(3.7);
+    if (!target) { toast('Move closer to an enemy before striking.'); return; }
+    const stats = totalStats();
+    const damage = Math.round(18 + stats.power + (progress.levels.sword || 1) * 3);
+    target.hp = Math.max(0, target.hp - damage);
+    progress.enemyHealth[target.definition.id] = target.hp;
+    target.actor.play('hit', true);
+    target.state = target.hp <= 0 ? 'defeated' : 'engagement';
+    strikeCooldown = 0.62;
+    if (target.hp <= 0) {
+      target.defeated = true;
+      target.state = 'defeated';
+      toast('The enemy is overcome. Approach and complete the Scripture trial to claim the seal.');
+    } else toast('A measured strike lands · ' + damage + ' impact.');
+    save();
+    renderEnemyStatus(target);
+  }
+
+  function castWord() {
+    if (abilityCooldown > 0 || uiOpen) return;
+    const target = findTarget(11);
+    if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
+    const damage = Math.round(30 + totalStats().wisdom * 0.8 + (progress.levels.sword || 1) * 5);
+    target.hp = Math.max(0, target.hp - damage);
+    progress.enemyHealth[target.definition.id] = target.hp;
+    target.actor.play('hit', true);
+    target.state = target.hp <= 0 ? 'defeated' : 'engagement';
+    abilityCooldown = 5.5;
+    if (target.hp <= 0) {
+      target.defeated = true;
+      toast('The Word has overcome the enemy. Complete the Scripture trial to claim its seal.');
+    } else toast('The Word of Power strikes true · ' + damage + ' impact.');
+    save(); renderEnemyStatus(target);
+  }
+
+  function renderEnemyStatus(enemy) {
+    if (!status) return;
+    status.textContent = enemy.definition.name + ' · ' + enemy.tier.label + ' · ' + Math.ceil(enemy.hp) + ' / ' + enemy.maxHp;
+  }
+
+  function steer(enemy, dt) {
+    const actor = enemy.actor, p = actor.group.position, target = player.position;
+    const dx = target.x - p.x, dz = target.z - p.z;
+    const length = Math.max(0.001, Math.hypot(dx, dz));
+    let sx = dx / length, sz = dz / length;
+    // Cheap repulsion from authored static collision volumes. This runs only on AI think ticks.
+    for (const obstacle of world.collisionVolumes || []) {
+      const ox = p.x - obstacle.x, oz = p.z - obstacle.z;
+      const rx = (obstacle.hx || 0.5) + 1.0, rz = (obstacle.hz || 0.5) + 1.0;
+      if (Math.abs(ox) < rx && Math.abs(oz) < rz) {
+        const px = ox / Math.max(0.15, rx), pz = oz / Math.max(0.15, rz);
+        const push = Math.max(0, 1 - Math.hypot(px, pz)) * 1.65;
+        sx += (px || (Math.random() - 0.5) * 0.2) * push;
+        sz += (pz || (Math.random() - 0.5) * 0.2) * push;
+      }
+    }
+    const steerLength = Math.max(0.001, Math.hypot(sx, sz));
+    sx /= steerLength; sz /= steerLength;
+    const desiredYaw = Math.atan2(sx, sz);
+    const yawDelta = Math.atan2(Math.sin(desiredYaw - actor.group.rotation.y), Math.cos(desiredYaw - actor.group.rotation.y));
+    actor.group.rotation.y += clamp(yawDelta, -4.2 * dt, 4.2 * dt);
+    const speed = enemy.tier.speed * (enemy.definition.id === 'hollow' ? 0.88 : 1);
+    const move = Math.min(length - 2.15, speed * dt);
+    if (move > 0) {
+      p.x += sx * move; p.z += sz * move;
+      actor.setLocomotion(speed, { grounded: true, sprinting: speed > 2.6, turn: clamp(yawDelta / Math.max(0.01, 4.2 * dt), -1, 1), dt });
+    } else actor.setLocomotion(0, { grounded: true, dt });
+  }
+
+  function updateEnemy(enemy, dt, now) {
+    const actor = enemy.actor, p = actor.group.position, playerPos = player.position;
+    if (!actor.group.visible || enemy.defeated) return;
+    enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    enemy.think -= dt;
+    const d = distance(p, playerPos);
+    if (enemy.think <= 0) {
+      enemy.think = lowPower ? 0.22 : 0.14;
+      if (d <= enemy.tier.detection) {
+        enemy.lastSeen = { x: playerPos.x, z: playerPos.z };
+        if (enemy.state === 'idle') enemy.state = 'alert';
+        else if (d > 2.5) enemy.state = 'pursuit';
+        else enemy.state = 'engagement';
+      } else if (enemy.lastSeen && distance(p, enemy.lastSeen) > 2.5) enemy.state = 'search';
+      else if (enemy.lastSeen) { enemy.lastSeen = null; enemy.state = 'return'; }
+      else enemy.state = 'idle';
+      if (enemy.state === 'alert' && !enemy.alertShown) {
+        enemy.alertShown = true;
+        toast(enemy.definition.name + ' has noticed you.');
+      }
+    }
+    if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
+      const goal = enemy.state === 'search' && enemy.lastSeen ? enemy.lastSeen : playerPos;
+      if (enemy.state === 'search' && distance(p, goal) < 1.3) { enemy.lastSeen = null; enemy.state = 'return'; }
+      else steer(enemy, dt);
+    } else if (enemy.state === 'return') {
+      const home = enemy.definition;
+      const dHome = distance(p, home);
+      if (dHome > 0.8) {
+        const saved = player.position;
+        const away = { x: home.x, z: home.z };
+        const dx = away.x - p.x, dz = away.z - p.z, len = Math.max(0.001, Math.hypot(dx, dz));
+        const yaw = Math.atan2(dx, dz);
+        actor.group.rotation.y += clamp(Math.atan2(Math.sin(yaw - actor.group.rotation.y), Math.cos(yaw - actor.group.rotation.y)), -3.6 * dt, 3.6 * dt);
+        p.x += dx / len * Math.min(dHome, enemy.tier.speed * dt);
+        p.z += dz / len * Math.min(dHome, enemy.tier.speed * dt);
+        actor.setLocomotion(enemy.tier.speed * 0.7, { grounded: true, dt });
+      } else { enemy.state = 'idle'; enemy.alertShown = false; actor.setLocomotion(0, { grounded: true, dt }); }
+    } else if (enemy.state === 'idle') {
+      actor.setLocomotion(0, { grounded: true, dt });
+    }
+
+    if (d <= 2.5 && enemy.cooldown <= 0 && !enemy.defeated) {
+      enemy.attackWindup += dt;
+      if (enemy.attackWindup >= 0.38) {
+        enemy.attackWindup = 0;
+        enemy.cooldown = enemy.tier.cooldown;
+        const damage = Math.max(2, Math.round((enemy.definition.id === 'hollow' ? 13 : 7) * enemy.tier.damage - totalStats().defence * 0.35));
+        const absorbed = shieldTime > 0 ? Math.round(damage * 0.55) : 0;
+        state.hp = Math.max(0, state.hp - damage + absorbed);
+        updateVitals();
+        if (state.hp <= 0) {
+          state.hp = 100;
+          player.resetPosition();
+          toast('You were overcome. Regroup, review your equipment and try again.');
+        } else toast(enemy.definition.name + ' strikes · ' + damage + ' damage.');
+        save();
+      }
+    } else enemy.attackWindup = 0;
+  }
+
+  function createStatus() {
+    status = document.createElement('div');
+    status.className = 'v8-enemy-status';
+    status.textContent = 'Enemies are watching the paths.';
+    document.querySelector('.hud')?.append(status);
+  }
+
+  function update(dt, now = 0) {
+    if (uiOpen) return;
+    strikeCooldown = Math.max(0, strikeCooldown - dt);
+    abilityCooldown = Math.max(0, abilityCooldown - dt);
+    shieldTime = Math.max(0, shieldTime - dt);
+    prayerCooldown = Math.max(0, prayerCooldown - dt);
+    for (const enemy of enemyRuntime) updateEnemy(enemy, dt, now);
+    const nearest = findTarget(13);
+    if (status && nearest) renderEnemyStatus(nearest);
+    else if (status) status.textContent = 'Region threat: ' + nearestRegion(player.position).label + ' · ' + nearestRegion(player.position).name;
+  }
+
+  function usePrayer() {
+    if (prayerCooldown > 0) return;
+    prayerCooldown = 18;
+    state.hp = Math.min(100 + totalStats().health, state.hp + 16);
+    updateVitals(); save(); toast('Prayer and watchfulness restore your strength.');
+  }
+
+  function useShield() {
+    if (abilityCooldown > 0) return;
+    shieldTime = 4.5; abilityCooldown = 9;
+    toast('Shield of Faith · a brief guard surrounds you.');
+  }
+
+  function grantReward(kind, source) { addReward(kind, source); }
+
+  createCombatControls();
+  createStatus();
+  document.addEventListener('keydown', event => {
+    if (event.repeat || uiOpen || !options.isPlaying?.()) return;
+    if (event.code === 'KeyF') strike();
+    if (event.code === 'KeyG') castWord();
+    if (event.code === 'KeyH') usePrayer();
+    if (event.code === 'KeyV') useShield();
+    if (event.code === 'KeyI') openInventory();
+  });
+
+  return {
+    update, strike, castWord, usePrayer, useShield, openInventory, closeInventory,
+    grantReward, getEnemies: () => enemyRuntime,
+    dispose() { armourVisual.parent?.remove(armourVisual); overlay?.remove(); status?.remove(); }
+  };
+}
