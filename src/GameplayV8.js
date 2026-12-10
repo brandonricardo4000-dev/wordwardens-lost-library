@@ -55,10 +55,10 @@ function ensureProgress(state) {
   v8.resources ||= { fragments: 4, scrolls: 1, relics: 0, materials: 5, knowledge: 0 };
   v8.energy = Number.isFinite(Number(v8.energy)) ? clamp(Number(v8.energy), 0, 100) : 100;
   v8.levels ||= {};
-  v8.equipped ||= { helmet: 'helmet', breastplate: 'breastplate', belt: 'belt', boots: 'boots', shield: 'shield', sword: 'sword' };
+  v8.equipped ||= { belt: 'belt', sword: 'sword' };
   v8.abilities ||= { prayer: true, light: false, faith: false, word: true, healing: false, armour: false, wisdom: false, unity: false };
   v8.enemyHealth ||= {};
-  v8.unlocked ||= Object.fromEntries(ARMOUR.map(item => [item.id, true]));
+  v8.unlocked ||= { helmet: false, breastplate: false, belt: true, boots: false, shield: false, sword: true };
   for (const item of ARMOUR) v8.levels[item.id] = clamp(Number(v8.levels[item.id]) || 1, 1, 5);
   return v8;
 }
@@ -89,7 +89,6 @@ export function createGameplayV8(options) {
   });
 
   let uiOpen = false;
-  let abilityCooldown = 0;
   let strikeCooldown = 0;
   let shieldTime = 0;
   let prayerCooldown = 0;
@@ -170,6 +169,12 @@ export function createGameplayV8(options) {
       if (source === 'deceit' || source === 'despair') resources.scrolls += 1;
     } else if (kind === 'boss') {
       resources.fragments += 8; resources.materials += 8; resources.relics += 2; resources.scrolls += 3; resources.knowledge += 5;
+      const unlockByGuardian = { fear: 'breastplate', deceit: 'helmet', pride: 'boots', despair: 'shield' };
+      const unlockId = unlockByGuardian[source];
+      if (unlockId && !progress.unlocked[unlockId]) {
+        progress.unlocked[unlockId] = true;
+        toast(ARMOUR.find(item => item.id === unlockId).name + ' discovered and added to your Armoury.');
+      }
     } else {
       resources.materials += 1; resources.knowledge += 1;
     }
@@ -180,6 +185,7 @@ export function createGameplayV8(options) {
   function upgrade(itemId) {
     const item = ARMOUR.find(entry => entry.id === itemId);
     if (!item) return;
+    if (!progress.unlocked[itemId]) { toast('Complete the guardian’s Scripture trial to discover this armour.'); return; }
     const level = progress.levels[itemId] || 1;
     if (level >= 5) { toast(item.name + ' has reached its highest level.'); return; }
     const cost = COSTS[level];
@@ -198,7 +204,7 @@ export function createGameplayV8(options) {
 
   function equip(itemId) {
     const item = ARMOUR.find(entry => entry.id === itemId);
-    if (!item || !progress.unlocked[itemId]) return;
+    if (!item || !progress.unlocked[itemId]) { toast('This piece of armour has not been discovered yet.'); return; }
     progress.equipped[item.slot.toLowerCase()] = itemId;
     rebuildArmourVisual(); save(); renderInventory(); updateVitals();
     toast(item.name + ' equipped.');
@@ -235,10 +241,11 @@ export function createGameplayV8(options) {
       const desc = document.createElement('p'); desc.textContent = item.description;
       const ref = document.createElement('small'); ref.textContent = item.verse + ' · ' + item.ability;
       const actions = document.createElement('div'); actions.className = 'v8-actions';
-      const equipButton = makeButton(progress.equipped[item.slot.toLowerCase()] === item.id ? 'EQUIPPED' : 'EQUIP', 'v8-equip', () => equip(item.id));
-      equipButton.disabled = progress.equipped[item.slot.toLowerCase()] === item.id;
-      const upgradeButton = makeButton(level >= 5 ? 'MAX LEVEL' : 'UPGRADE · ' + COSTS[level] + ' EACH', 'v8-upgrade', () => upgrade(item.id));
-      upgradeButton.disabled = level >= 5;
+      const unlocked = !!progress.unlocked[item.id];
+      const equipButton = makeButton(!unlocked ? 'NOT DISCOVERED' : progress.equipped[item.slot.toLowerCase()] === item.id ? 'EQUIPPED' : 'EQUIP', 'v8-equip', () => equip(item.id));
+      equipButton.disabled = !unlocked || progress.equipped[item.slot.toLowerCase()] === item.id;
+      const upgradeButton = makeButton(!unlocked ? 'UNLOCK THROUGH QUEST' : level >= 5 ? 'MAX LEVEL' : 'UPGRADE · ' + COSTS[level] + ' EACH', 'v8-upgrade', () => upgrade(item.id));
+      upgradeButton.disabled = !unlocked || level >= 5;
       actions.append(equipButton, upgradeButton);
       card.append(heading, desc, ref, actions);
       grid.append(card);
