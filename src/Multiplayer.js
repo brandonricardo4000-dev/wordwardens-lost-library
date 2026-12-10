@@ -296,7 +296,7 @@ export class Multiplayer {
     const actor = this.world.spawnCharacter(this.avatarTemplate);
     actor.group.position.set(player.x, 0, player.z);
     actor.group.rotation.y = player.rotationY;
-    actor.play('idle');
+    actor.setLocomotion(0, { grounded: true, dt: 0.016 });
     const nameplate = makeNameplate(player.displayName);
     actor.group.add(nameplate);
     this.remotes.set(player.id, {
@@ -306,6 +306,7 @@ export class Multiplayer {
       targetZ: player.z,
       targetRotation: player.rotationY,
       connected: player.connected,
+      speed: 0,
     });
   }
 
@@ -321,20 +322,31 @@ export class Multiplayer {
       });
     }
 
-    const alpha = 1 - Math.exp(-12 * dt);
+    const alpha = 1 - Math.exp(-10.5 * dt);
     for (const remote of this.remotes.values()) {
       const p = remote.actor.group.position;
+      const previousX = p.x, previousZ = p.z;
       const dx = remote.targetX - p.x;
       const dz = remote.targetZ - p.z;
-      const moved = Math.hypot(dx, dz) > 0.035;
       p.x += dx * alpha;
       p.z += dz * alpha;
+
+      const measuredSpeed = Math.hypot(p.x - previousX, p.z - previousZ) / Math.max(dt, 0.001);
+      const targetSpeed = remote.connected ? Math.min(8.8, measuredSpeed) : 0;
+      remote.speed += (targetSpeed - remote.speed) * (1 - Math.exp(-8 * dt));
+
       const angle = Math.atan2(
         Math.sin(remote.targetRotation - remote.actor.group.rotation.y),
         Math.cos(remote.targetRotation - remote.actor.group.rotation.y),
       );
-      remote.actor.group.rotation.y += angle * alpha;
-      remote.actor.play(moved && remote.connected ? 'walk' : 'idle');
+      const turnStep = THREE.MathUtils.clamp(angle, -7.5 * dt, 7.5 * dt);
+      remote.actor.group.rotation.y += turnStep;
+      remote.actor.setLocomotion(remote.speed, {
+        grounded: true,
+        sprinting: remote.speed > 6.1,
+        turn: THREE.MathUtils.clamp(turnStep / Math.max(0.001, 7.5 * dt), -1, 1),
+        dt,
+      });
     }
   }
 
