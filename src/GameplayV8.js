@@ -60,7 +60,7 @@ function makeButton(label, className, onClick) {
 }
 
 export function createGameplayV8(options) {
-  const { scene, player, state, enemies, world, save, updateVitals, toast, onPuzzleReady, lowPower = false } = options;
+  const { scene, player, state, enemies, world, save, updateVitals, toast, multiplayer, lowPower = false } = options;
   const progress = ensureProgress(state);
   const enemyRuntime = enemies.map(entry => {
     const base = entry.definition;
@@ -267,6 +267,12 @@ export function createGameplayV8(options) {
     if (strikeCooldown > 0 || uiOpen) return;
     const target = findTarget(3.7);
     if (!target) { toast('Move closer to an enemy before striking.'); return; }
+    if (multiplayer?.active) {
+      multiplayer.attackEnemy(target.definition.id, 'strike');
+      strikeCooldown = 0.62;
+      toast('Your strike is committed. The team’s enemy health is being verified.');
+      return;
+    }
     const stats = totalStats();
     const damage = Math.round(18 + stats.power + (progress.levels.sword || 1) * 3);
     target.hp = Math.max(0, target.hp - damage);
@@ -287,6 +293,12 @@ export function createGameplayV8(options) {
     if (abilityCooldown > 0 || uiOpen) return;
     const target = findTarget(11);
     if (!target) { toast('No corrupted enemy is within the Word’s reach.'); return; }
+    if (multiplayer?.active) {
+      multiplayer.attackEnemy(target.definition.id, 'word');
+      abilityCooldown = 5.5;
+      toast('The Word of Power is committed. The team’s enemy health is being verified.');
+      return;
+    }
     const damage = Math.round(30 + totalStats().wisdom * 0.8 + (progress.levels.sword || 1) * 5);
     target.hp = Math.max(0, target.hp - damage);
     progress.enemyHealth[target.definition.id] = target.hp;
@@ -393,6 +405,10 @@ export function createGameplayV8(options) {
         enemy.attackWindup = 0;
         enemy.cooldown = enemy.tier.cooldown;
         const damage = Math.max(2, Math.round((enemy.definition.id === 'hollow' ? 13 : 7) * enemy.tier.damage - totalStats().defence * 0.35));
+        if (multiplayer?.active) {
+          multiplayer.enemyStrike(enemy.definition.id);
+          return;
+        }
         const absorbed = shieldTime > 0 ? Math.round(damage * 0.55) : 0;
         state.hp = Math.max(0, state.hp - damage + absorbed);
         updateVitals();
@@ -454,6 +470,15 @@ export function createGameplayV8(options) {
   return {
     update, strike, castWord, usePrayer, useShield, openInventory, closeInventory,
     grantReward, getEnemies: () => enemyRuntime,
+    syncEnemyState(records = []) {
+      for (const record of records) {
+        const enemy = enemyRuntime.find(item => item.definition.id === record.id);
+        if (!enemy) continue;
+        enemy.hp = clamp(Number(record.hp) || 0, 0, Number(record.maxHp) || enemy.maxHp);
+        enemy.maxHp = Number(record.maxHp) || enemy.maxHp;
+        if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
+      }
+    },
     dispose() { armourVisual.parent?.remove(armourVisual); overlay?.remove(); status?.remove(); }
   };
 }
