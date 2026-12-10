@@ -26,7 +26,7 @@ export const LOCATIONS=[
 ];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export class World{
- constructor(scene,onProgress=()=>{}){this.scene=scene;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];this.foliageMeshes=[];}
+ constructor(scene,onProgress=()=>{}){this.scene=scene;this.lowPower=false;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];this.foliageMeshes=[];}
  loadGLTF(url){return new Promise((resolve,reject)=>this.loader.load(url,resolve,undefined,reject));}
  async load(){
   const env=[['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
@@ -288,15 +288,15 @@ export class World{
   ring.rotation.x=Math.PI/2;ring.position.y=.035;g.add(ring);
   const glyph=new THREE.Mesh(new THREE.OctahedronGeometry(.17,1),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.42,metalness:.25,roughness:.28}));
   glyph.position.y=.62;g.add(glyph);
-  const light=new THREE.PointLight(color,.28,3.6,2);light.position.y=.75;g.add(light);
+  // Emissive glyph and ring provide a readable beacon without another point light.
   g.userData.glyph=glyph;g.userData.ring=ring;return g;
  }
  addLanterns(){
   const positions=[[-11,0,15],[-20,0,1],[-20,0,-14],[-11,0,-17],[11,0,15],[20,0,1],[20,0,-14],[11,0,-17],[-39,0,31],[29,0,-9]];
-  for(const [x,,z] of positions){const group=new THREE.Group();group.position.set(x,0,z);this.scene.add(group);this.lanterns.push(group);const post=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.6,7),new THREE.MeshStandardMaterial({color:0x59452e}));post.position.y=1.3;group.add(post);const lamp=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshStandardMaterial({color:0xffd58a,emissive:0xffa34a,emissiveIntensity:1.4}));lamp.position.y=2.72;group.add(lamp);const light=new THREE.PointLight(0xffbd73,1.15,7,2);light.position.y=2.7;group.add(light);}
+  for(const [x,,z] of positions){const group=new THREE.Group();group.position.set(x,0,z);this.scene.add(group);this.lanterns.push(group);const post=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.6,7),new THREE.MeshStandardMaterial({color:0x59452e}));post.position.y=1.3;group.add(post);const lamp=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshStandardMaterial({color:0xffd58a,emissive:0xffa34a,emissiveIntensity:1.4}));lamp.position.y=2.72;group.add(lamp);// The lantern bulb remains emissive; avoid extra per-pixel point-light work.}
  }
  addDust(){
-  const count=280,p=new Float32Array(count*3),c=new Float32Array(count*3);
+  const count=this.lowPower?110:220,p=new Float32Array(count*3),c=new Float32Array(count*3);
   for(let i=0;i<count;i++){p[i*3]=(Math.random()-.5)*150;p[i*3+1]=.5+Math.random()*7;p[i*3+2]=(Math.random()-.5)*130;const q=new THREE.Color(Math.random()>.5?0xe6c77b:0x9bc9b8);c[i*3]=q.r;c[i*3+1]=q.g;c[i*3+2]=q.b;}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setAttribute('color',new THREE.BufferAttribute(c,3));this.dust=new THREE.Points(geo,new THREE.PointsMaterial({size:.055,vertexColors:true,transparent:true,opacity:.62,depthWrite:false}));this.scene.add(this.dust);
  }
@@ -310,7 +310,24 @@ export class World{
   const mixer=new THREE.AnimationMixer(model),actions={};for(const clip of gltf.animations||[])actions[clip.name.toLowerCase()]=mixer.clipAction(clip);
   const actor={group,model,mixer,actions,active:null};
   actor.play=(name,once=false)=>{const key=Object.keys(actions).find(k=>k===name.toLowerCase())||Object.keys(actions).find(k=>k.startsWith(name.toLowerCase()))||'idle';const next=actions[key];if(!next)return;if(actor.active===next&&next.isRunning())return;actor.active?.fadeOut(.16);next.reset();next.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.fadeIn(.16).play();actor.active=next;};
-  actor.play('idle');this.mixers.push(mixer);return actor;
+  actor.play('idle');this.mixers.push({mixer,group});return actor;
  }
- update(dt,time){this.time=time;for(const m of this.mixers)m.update(dt);if(this.waystone){this.waystone.core.rotation.y+=dt*.38;this.waystone.core.position.y=1.2+Math.sin(time*1.6)*.06;}if(this.dust)this.dust.rotation.y=time*.006;for(const p of this.markers){const glyph=p.marker?.userData?.glyph;if(glyph){glyph.position.y=.62+Math.sin(time*1.8+p.x)*.07;glyph.rotation.y+=dt*.45;}const ring=p.marker?.userData?.ring;if(ring)ring.rotation.z+=dt*.12;}if(this.water)this.water.material.opacity=.88;this.enhancedUpdate?.(dt,time);}
+ update(dt,time,focusPosition=null){
+  this.time=time;
+  for(const item of this.mixers){
+   if(!item.group.visible)continue;
+   if(focusPosition&&item.group.position.distanceToSquared(focusPosition)>52*52)continue;
+   item.mixer.update(dt);
+  }
+  if(this.waystone){this.waystone.core.rotation.y+=dt*.38;this.waystone.core.position.y=1.2+Math.sin(time*1.6)*.06;}
+  if(this.dust)this.dust.rotation.y=time*.006;
+  for(const marker of this.markers){
+   if(focusPosition&&marker.marker.position.distanceToSquared(focusPosition)>58*58)continue;
+   const glyph=marker.marker?.userData?.glyph;
+   if(glyph){glyph.position.y=.62+Math.sin(time*1.8+marker.x)*.07;glyph.rotation.y+=dt*.45;}
+   const ring=marker.marker?.userData?.ring;if(ring)ring.rotation.z+=dt*.12;
+  }
+  if(this.water)this.water.material.opacity=.88;
+  this.enhancedUpdate?.(dt,time);
+ }
 }
