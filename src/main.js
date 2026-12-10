@@ -152,11 +152,18 @@ function updateCitizens(dt){
   const target=n.path[n.pathIndex];
   const p=n.actor.group.position;
   const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz);
-  if(d<.22){n.pathIndex=(n.pathIndex+1)%n.path.length;n.actor.play('idle');continue;}
-  const step=Math.min(d,.58*dt);
+  if(d<.22){n.pathIndex=(n.pathIndex+1)%n.path.length;n.actor.setLocomotion(0,{grounded:true,dt});continue;}
+  const step=Math.min(d,.72*dt);
   p.x+=dx/d*step;p.z+=dz/d*step;
-  n.actor.group.rotation.y=Math.atan2(dx,dz);
-  n.actor.play('walk');
+  const wantedYaw=Math.atan2(dx,dz);
+  const yawDelta=THREE.MathUtils.euclideanModulo(
+   wantedYaw-n.actor.group.rotation.y+Math.PI,Math.PI*2
+  )-Math.PI;
+  const turnStep=THREE.MathUtils.clamp(yawDelta,-3.8*dt,3.8*dt);
+  n.actor.group.rotation.y+=turnStep;
+  n.actor.setLocomotion(step/Math.max(dt,.001),{
+   grounded:true,sprinting:false,turn:THREE.MathUtils.clamp(turnStep/(3.8*dt),-1,1),dt
+  });
  }
 }
 
