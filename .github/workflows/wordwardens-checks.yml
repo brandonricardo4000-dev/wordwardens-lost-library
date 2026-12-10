@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - design/bible-knowledge-league-2027
+      - feature/wordwardens-v8-gameplay
   pull_request:
     branches:
       - design/bible-knowledge-league-2027

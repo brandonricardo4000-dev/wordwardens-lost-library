@@ -123,35 +123,45 @@ function addSolidMesh(physics,staticBody,mesh,stats){
 }
 
 const touchState={x:0,y:0,jump:false,sprint:false};
-let stickPointer=null;
-function installTouchControls(){
- const root=document.getElementById('touchControls');
- const pad=document.getElementById('moveStick');
- const knob=document.getElementById('moveStickKnob');
- if(!root||!pad||!knob)return;
- const updateStick=e=>{
-  const rect=pad.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
-  const radius=rect.width*.34,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),scale=len>radius?radius/len:1;
-  const x=dx*scale,y=dy*scale;
-  touchState.x=x/radius;touchState.y=-y/radius;
-  knob.style.transform='translate('+x+'px,'+y+'px)';
- };
- const release=()=>{
-  stickPointer=null;touchState.x=0;touchState.y=0;knob.style.transform='translate(0px,0px)';
- };
- pad.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;pad.setPointerCapture(e.pointerId);updateStick(e);});
- pad.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e);});
- pad.addEventListener('pointerup',release);pad.addEventListener('pointercancel',release);pad.addEventListener('lostpointercapture',release);
- const hold=(id,key)=>{const button=document.getElementById(id);if(!button)return;
-  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touchState[key]=true;button.classList.add('pressed');});
-  const end=()=>{touchState[key]=false;button.classList.remove('pressed');};
-  button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
- };
- hold('touchJump','jump');hold('touchSprint','sprint');
- const interact=document.getElementById('touchInteract');
- interact?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('wordwardens:interact')));
-}
-function readGamepad(){
+ let stickPointer=null,stickOrigin=null;
+ function installTouchControls(){
+  const root=document.getElementById('touchControls');
+  const pad=document.getElementById('moveStick');
+  const knob=document.getElementById('moveStickKnob');
+  const canvas=document.getElementById('world');
+  if(!root||!pad||!knob||!canvas)return;
+  const radius=58;
+  const updateStick=e=>{
+   const dx=e.clientX-stickOrigin.x,dy=e.clientY-stickOrigin.y,len=Math.hypot(dx,dy),scale=len>radius?radius/len:1;
+   const x=dx*scale,y=dy*scale;
+   touchState.x=x/radius;touchState.y=-y/radius;
+   knob.style.transform='translate('+x+'px,'+y+'px)';
+  };
+  const release=e=>{
+   if(e&&stickPointer!==e.pointerId)return;
+   stickPointer=null;stickOrigin=null;touchState.x=0;touchState.y=0;
+   pad.style.display='none';knob.style.transform='translate(0px,0px)';
+  };
+  // Floating virtual stick: the first finger can begin anywhere on the 3D play surface.
+  canvas.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='touch'||stickPointer!==null)return;
+   stickPointer=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY};
+   pad.style.left=e.clientX+'px';pad.style.top=e.clientY+'px';pad.style.display='grid';
+   try{canvas.setPointerCapture(e.pointerId);}catch{}
+   updateStick(e);
+  });
+  canvas.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e);});
+  canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
+  const hold=(id,key)=>{const button=document.getElementById(id);if(!button)return;
+   button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touchState[key]=true;button.classList.add('pressed');});
+   const end=()=>{touchState[key]=false;button.classList.remove('pressed');};
+   button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
+  };
+  hold('touchJump','jump');hold('touchSprint','sprint');
+  const interact=document.getElementById('touchInteract');
+  interact?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('wordwardens:interact')));
+ }
+ function readGamepad(){
  const pads=navigator.getGamepads?.();
  if(!pads)return {x:0,y:0,jump:false,sprint:false};
  const pad=Array.from(pads).find(Boolean);
@@ -217,6 +227,9 @@ export class Player{
    const root=world.oldTown;
    root.updateMatrixWorld(true);
    root.traverse(mesh=>{
+    // House meshes are excluded from player physics because authored footprint
+    // colliders represent their walls, but they must still block the camera.
+    if(cameraOccluder(mesh))cameraMeshes.push(mesh);
     if(belongsToHouse(mesh,root))return;
     addSolidMesh(physics,staticBody,mesh,stats);
    });
@@ -226,7 +239,7 @@ export class Player{
   if(world?.waystone?.group){
    const root=world.waystone.group;
    root.updateMatrixWorld(true);
-   root.traverse(mesh=>addSolidMesh(physics,staticBody,mesh,stats));
+   root.traverse(mesh=>{addSolidMesh(physics,staticBody,mesh,stats);if(cameraOccluder(mesh))cameraMeshes.push(mesh);});
   }
   // Lantern posts and solid bases block movement; bulbs and light effects are harmless.
   for(const root of world?.lanterns||[]){
@@ -249,18 +262,19 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=2.8;controls.maxDistance=8.2;
+  controls.minDistance=5.8;controls.maxDistance=12.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
-  controls.colliderMeshes=cameraMeshes;
+  controls.colliderMeshes=cameraMeshes; // Keep the actual world occluders attached to the player camera.
+  controls.colliderSmoothTime=.08;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
-  controls.touches.one=CameraControls.ACTION.TOUCH_ROTATE;
+  controls.touches.one=CameraControls.ACTION.NONE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(spawn.x+1.0,spawn.y+2.75,spawn.z+4.55,
-   spawn.x,spawn.y+1.12,spawn.z,false);
+  controls.setLookAt(spawn.x+1.15,spawn.y+4.0,spawn.z+7.0,
+   spawn.x,spawn.y+1.15,spawn.z,false);
   physics.step();
 
   window.addEventListener('keydown',e=>{
@@ -270,11 +284,17 @@ export class Player{
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>keys.clear());
   installTouchControls();
-  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,terrainMesh:world?.terrainMesh,spawn});
+  return new Player({scene,camera,renderer,physics,body,collider,controller,controls,cameraMeshes,terrainMesh:world?.terrainMesh,spawn});
  }
  constructor(o){
   Object.assign(this,o);
   this.actor=null;this.pos=new THREE.Vector3(this.spawn.x,this.spawn.y,this.spawn.z);
+  this.cameraMeshes=this.cameraMeshes||this.controls.colliderMeshes||[];
+  this.cameraCheckTimer=0;
+  this.cameraRaycaster=new THREE.Raycaster();
+  this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
+  this.cameraDesiredPosition=new THREE.Vector3();
+  this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
   this.velocity=new THREE.Vector3();this.ySpeed=0;this.jumpQueued=false;
@@ -422,8 +442,56 @@ export class Player{
   }
   this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
   this.controls.update(dt);
+  this.resolveCameraObstruction(dt);
   this.updateDiagnostics();
  }
+ resolveCameraObstruction(dt){
+  this.cameraCheckTimer-=dt;
+  if(this.cameraCheckTimer>0)return;
+  this.cameraCheckTimer=.09;
+  // Keep the normal third-person distance. Fade only the architecture between
+  // the camera and the player, so roofs/walls never fill the screen.
+  this.cameraTarget.set(this.pos.x,this.pos.y+.92,this.pos.z);
+  this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+  const distance=this.cameraDirection.length();
+  if(distance<.001)return;
+  this.cameraDirection.multiplyScalar(1/distance);
+  this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
+  this.cameraRaycaster.far=distance;
+  const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
+  const blocked=new Set();
+  for(const hit of hits){
+   const mesh=hit.object;
+   if(!mesh?.isMesh||!mesh.material)continue;
+   blocked.add(mesh);
+  }
+  for(const mesh of this.cameraOccluded){
+   if(blocked.has(mesh))continue;
+   const cached=this.cameraMaterialCache.get(mesh);
+   if(cached){
+    if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>{const old=cached[i];if(old){mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;}});
+    else{mesh.material.opacity=cached.opacity;mesh.material.transparent=cached.transparent;mesh.material.depthWrite=cached.depthWrite;mesh.material.side=cached.side;mesh.material.needsUpdate=true;}
+   }
+  }
+  for(const mesh of blocked){
+   if(!this.cameraMaterialCache.has(mesh)){
+    const save=mat=>({opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,side:mat.side});
+    this.cameraMaterialCache.set(mesh,Array.isArray(mesh.material)?mesh.material.map(save):save(mesh.material));
+    // Clone to avoid fading every object that shares the same material.
+    mesh.material=Array.isArray(mesh.material)?mesh.material.map(mat=>mat.clone()):mesh.material.clone();
+   }
+   const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+   for(const mat of mats){mat.transparent=true;mat.opacity=.14;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
+  }
+  this.cameraOccluded=blocked;
+ }
+
  get position(){return this.pos;}
- dispose(){this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
+ dispose(){
+  for(const mesh of this.cameraOccluded){
+   const cached=this.cameraMaterialCache.get(mesh);if(!cached)continue;
+   const restore=(mat,old)=>{if(!mat||!old)return;mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;};
+   if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>restore(mat,cached[i]));else restore(mesh.material,cached);
+  }
+  this.cameraOccluded.clear();this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
 }

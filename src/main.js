@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
-import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
+import {GUARDIANS,FINAL_TRIAL,GUARDIAN_QUESTION_POOLS} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
 import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
 import * as Audio from './Audio.js';
 import * as UI from './UI.js';
 import {Multiplayer} from './Multiplayer.js';
+import {createGameplayV8} from './GameplayV8.js';
 const $=UI.$;
 const renderProfile=getRenderProfile();
 let qualityPixelRatio=renderProfile.startingPixelRatio;
@@ -34,7 +35,7 @@ const multiplayer=new Multiplayer({
  onStatus:message=>{const el=$('coopStatus');if(el)el.textContent=message;if(started&&multiplayer.active)UI.toast(message);},
  onStarted:()=>{applyCoopSpawn();UI.hide('coopScreen');startGame(true);UI.toast('Your team has entered the valley. Find the three marked shared trials.');}
 });
-let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
+let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,gameplay,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
 const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],beliefsProgress:{},sideQuests:{},xp:0,hp:100,bossDefeated:false,rescued:false};
 const saveKey='wordwardens-lost-library-v7';
 try{const saved=JSON.parse(localStorage.getItem(saveKey)||'null');if(saved)Object.assign(state,saved);}catch{}
@@ -63,14 +64,28 @@ function updateMap(){
   if(waypoint){ctx.strokeStyle='#f5df9c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(waypoint.x),pz(waypoint.z),id==='miniMap'?8:13,0,Math.PI*2);ctx.stroke();}
  }
 }
-function showInteraction(label){$('interactionText').textContent=label;$('interaction').classList.remove('hidden');}
-function hideInteraction(){$('interaction').classList.add('hidden');}
+function showInteraction(target){
+ $('interactionText').textContent=target.label;
+ $('interaction').classList.remove('hidden');
+ const button=$('touchInteract');
+ if(button){
+  const guardian=GUARDIANS.some(g=>g.id===target.id);
+  button.textContent=guardian?'START TRIAL':'TALK / USE';
+  button.setAttribute('aria-label',guardian?'Start Scripture challenge':'Talk or use');
+  button.classList.toggle('challenge-ready',guardian);
+ }
+}
+function hideInteraction(){
+ $('interaction').classList.add('hidden');
+ const button=$('touchInteract');
+ if(button){button.textContent='TALK / USE';button.setAttribute('aria-label','Talk or use');button.classList.remove('challenge-ready');}
+}
 function nearestTarget(){
  const p=player.position,candidates=[];
  if(!state.elderMet)candidates.push({id:'elder',label:'Speak with Elder Asher',x:-1,z:9,d:dist(p,{x:-1,z:9})});
  const pending=Object.keys(state.recovered).filter(k=>state.recovered[k]&&!state.restored[k]);
  if(pending.length)candidates.push({id:'waystone',label:'Restore the Echo Seals',x:-4.5,z:3.5,d:dist(p,{x:-4.5,z:3.5})});
- for(const g of GUARDIANS){if(!state.recovered[g.id])candidates.push({id:g.id,label:`Face ${g.name}`,x:g.x,z:g.z,d:dist(p,g)});}
+ for(const g of GUARDIANS){if(!state.recovered[g.id]){const ep=actors[g.id]?.group.position||g;candidates.push({id:g.id,label:`Challenge ${g.name} with Scripture`,x:ep.x,z:ep.z,d:dist(p,ep)});}}
  for(const q of world.markers){
   if(q.coopStation){
    if(multiplayer.active&&!multiplayer.isStationComplete(q.coopStation)){
@@ -84,12 +99,15 @@ function nearestTarget(){
  for(const n of townCitizens){const np=n.actor.group.position;candidates.push({id:n.id,label:`Speak with ${n.name}`,x:np.x,z:np.z,d:dist(p,np)});}
  if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
  if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
+ // Give a nearby guardian encounter priority so a clue or town NPC cannot steal the interaction.
+ const guardianTarget=candidates.filter(c=>GUARDIANS.some(g=>g.id===c.id)).sort((a,b)=>a.d-b.d)[0];
+ if(guardianTarget&&guardianTarget.d<=5.8)return guardianTarget;
  candidates.sort((a,b)=>a.d-b.d);return candidates[0]?.d<4.2?candidates[0]:null;
 }
 function dialogueOpen(name,text,role){UI.dialogue(name,text,role);paused=true;modalOpen=true;}
 function openPuzzle(data,onSolved){
  paused=true;modalOpen=true;
- UI.renderPuzzle(data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
+ UI.renderPuzzle(gameplay?.preparePuzzle(data)||data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
 }
 let pendingSolved=null;
 function restoreSeals(){
@@ -109,7 +127,7 @@ function interact(id){
   return;
  }
  const g=GUARDIANS.find(x=>x.id===id);
- if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}openPuzzle(g,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('attack',true);guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
+ if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}const pool=GUARDIAN_QUESTION_POOLS[id]||[];const challenge=pool.length?{...g,type:'review',questions:[...pool].sort(()=>Math.random()-.5).slice(0,3),story:g.story+' Answer three questions from Scripture to restore this Echo Seal.',prompt:'Show what you understand from the biblical witness.'}:g;openPuzzle(challenge,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;gameplay?.grantReward('guardian',id);save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('idle');guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
  const clue=world.markers.find(x=>x.id===id);
  if(clue?.coopStation){multiplayer.activateStation(clue.coopStation,clue.plate);return;}
  if(clue){
@@ -117,7 +135,7 @@ function interact(id){
    if(state.sideQuests[id]){UI.toast('This discovery has already been completed.');return;}
    openPuzzle(clue.challenge,()=>{
     state.clues.push(id);state.sideQuests[id]=true;
-    const reward=clue.rewardXP||35;state.xp+=reward;
+    const reward=clue.rewardXP||35;state.xp+=reward;gameplay?.grantReward('discovery',id);
     state.codex.push({verse:clue.challenge.verse,ref:clue.challenge.ref,lesson:clue.challenge.lesson});
     save();updateVitals();updateMap();
     UI.toast(`Discovery completed · +${reward} learning XP`);
@@ -126,13 +144,15 @@ function interact(id){
   }
   state.clues.push(id);save();dialogueOpen(clue.title,clue.text,'FIELD DISCOVERY');updateMap();return;
  }
- if(id==='boss'){if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}openPuzzle(FINAL_TRIAL,()=>{state.bossDefeated=true;state.xp+=120;state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});if(bossActor)bossActor.play('death',true);Audio.sfx.bossDefeated();particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);save();setObjective();});return;}
+ if(id==='boss'){if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}openPuzzle(FINAL_TRIAL,()=>{state.bossDefeated=true;gameplay?.grantReward('boss','hollow');state.xp+=120;state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});if(bossActor)bossActor.play('death',true);Audio.sfx.bossDefeated();particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);save();setObjective();});return;}
  if(id==='mira'){state.rescued=true;save();Audio.sfx.rescue();particles.push(spawnBurst(scene,new THREE.Vector3(63,1.5,-8),0xf0d18a,{count:64,speed:3.1,life:1.15}));UI.hide('dialogueScreen');UI.show('endingScreen');paused=true;modalOpen=true;return;}
 }
 
 let lastKnownLevel=null;
 function updateVitals(){
- UI.updateVitals(state.hp,state.xp);
+ const maxHealth=100+(gameplay?.getStats?.().health||0);
+ UI.updateVitals(Math.min(100,state.hp/Math.max(1,maxHealth)*100),state.xp);
+ $('healthText').textContent=Math.ceil(state.hp);
  const level=getLevelInfo(state.xp);
  $('xpText').textContent=level.title.toUpperCase()+' · '+state.xp+' XP';
  $('xpBar').style.width=level.progress+'%';
@@ -146,6 +166,7 @@ function updateVitals(){
 }
 function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
 let lastArea='town',targetTimer=0,mapTimer=0;
+const guardianAutoEngaged=new Set();
 
 function updateCitizens(dt){
  for(const n of townCitizens){
@@ -187,7 +208,21 @@ function frame(now){
  const frameTime=Math.max(.001,(now-last)/1000||.016);
  const dt=Math.min(.04,frameTime);last=now;clock+=dt;
  adaptRenderResolution(frameTime);
- if(!paused&&player){player.update(dt);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
+ if(!paused&&player){player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget){
+   showInteraction(currentTarget);
+   const guardian=GUARDIANS.find(g=>g.id===currentTarget.id);
+   if(guardian){
+    const enemy=actors[guardian.id];
+    const enemyPosition=enemy?.group.position||guardian;
+    const encounterDistance=dist(player.position,enemyPosition);
+    if(encounterDistance>8)guardianAutoEngaged.delete(guardian.id);
+    else if(encounterDistance<=5.45&&!guardianAutoEngaged.has(guardian.id)&&!modalOpen){
+     guardianAutoEngaged.add(guardian.id);
+     UI.toast(guardian.name+' has reached you. Your Scripture trial begins.');
+     interact(guardian.id);
+    }
+   }
+  }else hideInteraction();}}
  world.update(dt,clock,player?.position);
  for(const id in guardianAuras)guardianAuras[id]?.update(dt,clock);
  for(let i=particles.length-1;i>=0;i--){if(!particles[i](dt))particles.splice(i,1);}
@@ -225,6 +260,7 @@ async function init(){
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;else guardianAuras[g.id]=addGuardianAura(scene,g.x,g.z,g.color);actors[g.id]=actor;enemyActors.push(actor);}
   bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
+  gameplay=createGameplayV8({scene,player,state,enemies:[...GUARDIANS.map(definition=>({definition,actor:actors[definition.id]})),{definition:{id:'hollow',name:'THE HOLLOW KING',x:54,z:-8},actor:bossActor}],world,save,updateVitals,toast:UI.toast,multiplayer,isPlaying:()=>started&&!paused,setPaused:value=>{paused=value;modalOpen=value;},lowPower:renderProfile.constrained});
   if(state.bossDefeated&&!state.rescued)miraActor.group.visible=true;
   GUARDIANS.forEach((g,i)=>{if(state.restored[g.id]){world.waystone.shards[i].material.opacity=.96;world.waystone.shards[i].material.emissiveIntensity=1.2;}});
   if(Object.keys(state.restored).filter(k=>state.restored[k]).length){hemi.intensity=2.05;sun.intensity=2.3;}
@@ -269,6 +305,7 @@ function renderCoop(snapshot=multiplayer.snapshot){
  $('coopHud').classList.toggle('hidden',!connected||!snapshot.started);
  $('coopHudRoster').textContent=(snapshot.players||[]).map(p=>p.displayName).join(' · ');
  $('coopHudProgress').textContent=(snapshot.completedStations||0)+' / 3 shared trials';
+ if(snapshot.connected){gameplay?.syncEnemyState(snapshot.enemies||[]);if(snapshot.started)multiplayer.setArmorMask(gameplay?.getArmorMask?.()||0);if(Number.isFinite(snapshot.localHp)){state.hp=snapshot.localHp;updateVitals();}}
 }
 function applyCoopSpawn(){
  const local=multiplayer.getLocalPlayer();
@@ -279,7 +316,7 @@ function applyCoopSpawn(){
  player.body.setNextKinematicTranslation(next);
  player.velocity.set(0,0,0);player.ySpeed=0;
  player.syncActorToPlayer();
- player.controls.setLookAt(next.x+1,next.y+2.75,next.z+4.55,next.x,next.y+1.12,next.z,false);
+ player.controls.setLookAt(next.x+1.15,next.y+4.0,next.z+7.0,next.x,next.y+1.15,next.z,false);
 }
 function startGame(cooperative=false){
  if(!cooperative&&multiplayer.connected){void multiplayer.leave();}
