@@ -264,7 +264,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=3.8;controls.maxDistance=16.25;
+  controls.minDistance=3.8;controls.maxDistance=19.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -298,7 +298,7 @@ export class Player{
   this.cameraMeshes=this.cameraMeshes||this.controls.colliderMeshes||[];
   this.cameraCheckTimer=0;
   this.cameraRaycaster=new THREE.Raycaster();
-  this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
+  this.cameraTarget=new THREE.Vector3();this.cameraSmoothedTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
   this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();this.cameraHasDesiredPosition=false;
   this.cameraDistance=cameraFollowDistance(9.6);this.cameraDesiredDistance=this.cameraDistance;this.cameraFollowYaw=null;this.cameraFollowPolar=1.08;this.cameraFadeTimer=0;
   this.cameraLookAhead=new THREE.Vector3();this.cameraDesiredLookAhead=new THREE.Vector3();
@@ -349,10 +349,11 @@ export class Player{
   const offset=new THREE.Vector3().setFromSphericalCoords(followDistance,this.cameraFollowPolar,this.cameraFollowYaw);
   this.cameraTarget.set(this.pos.x,this.pos.y+1.12,this.pos.z);
   this.cameraLookAhead.set(0,0,0);
+  this.cameraSmoothedTarget.copy(this.cameraTarget);
   this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
-   this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
+   this.cameraSmoothedTarget.x,this.cameraSmoothedTarget.y,this.cameraSmoothedTarget.z,false
   );
   this.cameraDesiredDistance=followDistance;this.cameraDistance=followDistance;this.cameraHasDesiredPosition=true;
  }
@@ -367,6 +368,7 @@ export class Player{
   const followDistance=cameraFollowDistance(9.6);
   this.cameraTarget.set(this.pos.x,this.pos.y+1.12,this.pos.z);
   this.cameraLookAhead.set(0,0,0);
+  this.cameraSmoothedTarget.copy(this.cameraTarget);
   const offset=new THREE.Vector3().setFromSphericalCoords(followDistance,this.cameraFollowPolar,this.cameraFollowYaw);
   this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
@@ -484,7 +486,7 @@ export class Player{
   const targetYaw=rearCameraYaw(facingYaw);
   if(this.cameraFollowYaw===null)this.cameraFollowYaw=targetYaw;
   // Ignore tiny heading changes; rotate the camera only after a meaningful turn.
-  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,7.5,.085);
+  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,5.5,.12);
   // Smooth a small velocity-based look-ahead independently from camera yaw.
   const speed=Math.hypot(this.velocity.x,this.velocity.z);
   const leadScale=THREE.MathUtils.clamp(speed*.11,0,.85);
@@ -492,6 +494,10 @@ export class Player{
   const lookBlend=1-Math.exp(-5.5*Math.min(Math.max(dt,0),.05));
   this.cameraLookAhead.lerp(this.cameraDesiredLookAhead,lookBlend);
   this.cameraTarget.set(this.pos.x+this.cameraLookAhead.x,this.pos.y+1.12,this.pos.z+this.cameraLookAhead.z);
+  // Smooth the look target as well as the camera position; otherwise the camera
+  // translates smoothly but its aim snaps with every character movement frame.
+  const targetBlend=1-Math.exp(-9*Math.min(Math.max(dt,0),.05));
+  this.cameraSmoothedTarget.lerp(this.cameraTarget,targetBlend);
 
   // The camera direction always comes from the character's facing direction.
   // Obstacles can shorten the boom, but cannot turn it toward the front or overhead.
@@ -506,7 +512,7 @@ export class Player{
    const probeRight=new THREE.Vector3().crossVectors(this.cameraDirection,new THREE.Vector3(0,1,0)).normalize();
    let nearestHit=Infinity;
    for(const side of [-.32,0,.32]){
-    const origin=this.cameraTarget.clone().addScaledVector(probeRight,side);
+    const origin=this.cameraSmoothedTarget.clone().addScaledVector(probeRight,side);
     this.cameraRaycaster.set(origin,this.cameraDirection);
     const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
      .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
@@ -515,10 +521,11 @@ export class Player{
    this.cameraDesiredDistance=cameraBoomDistance(nearestHit,cameraFollowDistance(9.6),3.8,.72);
   }
 
-  this.cameraDesiredPosition.copy(this.cameraTarget)
+  this.cameraDesiredPosition.copy(this.cameraSmoothedTarget)
    .addScaledVector(this.cameraDirection,this.cameraDesiredDistance);
-  const obstructed=this.cameraDesiredDistance<9.55;
-  const response=obstructed?18:7.5;
+  const normalDistance=cameraFollowDistance(9.6);
+  const obstructed=this.cameraDesiredDistance<normalDistance-.45;
+  const response=obstructed?14:5.2;
   const blend=1-Math.exp(-response*Math.min(Math.max(dt,0),.05));
   if(!this.cameraHasDesiredPosition)this.cameraSmoothedPosition.copy(this.cameraDesiredPosition);
   else this.cameraSmoothedPosition.lerp(this.cameraDesiredPosition,blend);
@@ -534,11 +541,11 @@ export class Player{
   this.cameraFadeTimer-=dt;
   if(this.cameraFadeTimer>0)return;
   this.cameraFadeTimer=.12;
-  const sightOffset=this.camera.position.clone().sub(this.cameraTarget);
+  const sightOffset=this.camera.position.clone().sub(this.cameraSmoothedTarget);
   const sightDistance=sightOffset.length();
   if(sightDistance<.001)return;
   sightOffset.multiplyScalar(1/sightDistance);
-  this.cameraRaycaster.set(this.cameraTarget,sightOffset);
+  this.cameraRaycaster.set(this.cameraSmoothedTarget,sightOffset);
   this.cameraRaycaster.near=.2;
   this.cameraRaycaster.far=sightDistance;
   const blocked=new Set();
