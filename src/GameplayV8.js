@@ -566,8 +566,12 @@ export function createGameplayV8(options) {
       return;
     }
 
-    const dx = player.position.x - p.x;
-    const dz = player.position.z - p.z;
+    // In co-op, the host simulates shared guardian AI against the nearest
+    // connected participant, not only the host's own avatar.
+    const targetInfo = getEnemyTarget(enemy);
+    const targetPosition = targetInfo.position;
+    const dx = targetPosition.x - p.x;
+    const dz = targetPosition.z - p.z;
     const d = Math.hypot(dx, dz);
     const detection = enemy.tier.detection;
     const isHollow = enemy.definition.id === 'hollow';
@@ -600,10 +604,11 @@ export function createGameplayV8(options) {
 
     if (d > standOff + 0.42) {
       const lead = enemy.surgeTime > 0 ? 0.2 : 0.12;
-      const velocity = player.velocity || { x: 0, z: 0 };
+      const localTarget = targetInfo.id === (multiplayer?.room?.sessionId || '');
+      const velocity = localTarget ? (player.velocity || { x: 0, z: 0 }) : { x: 0, z: 0 };
       const target = {
-        x: player.position.x + (Number(velocity.x) || 0) * lead,
-        z: player.position.z + (Number(velocity.z) || 0) * lead
+        x: targetPosition.x + (Number(velocity.x) || 0) * lead,
+        z: targetPosition.z + (Number(velocity.z) || 0) * lead
       };
       steer(enemy, dt, target);
 
@@ -626,8 +631,8 @@ export function createGameplayV8(options) {
       enemy.orbitAngle += dt * 0.58 * enemy.orbitDirection;
       const orbitRadius = standOff + 0.2;
       const orbitTarget = {
-        x: player.position.x + Math.cos(enemy.orbitAngle) * orbitRadius,
-        z: player.position.z + Math.sin(enemy.orbitAngle) * orbitRadius
+        x: targetPosition.x + Math.cos(enemy.orbitAngle) * orbitRadius,
+        z: targetPosition.z + Math.sin(enemy.orbitAngle) * orbitRadius
       };
       steer(enemy, dt, orbitTarget);
       const orbitDistance = distance(p, orbitTarget);
@@ -643,7 +648,7 @@ export function createGameplayV8(options) {
 
     // Keep the guardian's attention visibly fixed on the player after steering
     // toward a predicted position or an orbit waypoint.
-    const faceYaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
+    const faceYaw = Math.atan2(targetPosition.x - p.x, targetPosition.z - p.z);
     const faceDelta = Math.atan2(
       Math.sin(faceYaw - actor.group.rotation.y),
       Math.cos(faceYaw - actor.group.rotation.y)
