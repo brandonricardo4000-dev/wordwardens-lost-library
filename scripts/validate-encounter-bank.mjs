@@ -4,6 +4,9 @@ import { GUARDIANS, buildGuardianEncounter, buildFinalEncounter } from '../src/Q
 import { BELIEFS } from '../src/Beliefs.js';
 
 const expectedKinds = ['choice', 'sequence', 'match', 'evidence', 'scenario'];
+const validSkills = ['recall', 'comprehension', 'chronology', 'context', 'evidence', 'application'];
+const validDifficulties = ['foundational', 'intermediate', 'advanced'];
+const globalQuestionIds = new Set();
 let questionCount = 0;
 
 assert.equal(BELIEFS.length, 28, 'The Academy must expose all 28 Fundamental Beliefs.');
