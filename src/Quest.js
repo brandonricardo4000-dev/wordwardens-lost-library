@@ -1,4 +1,5 @@
 import { GUARDIAN_ENCOUNTERS } from './EncounterBank.js';
+import { BELIEFS } from './Beliefs.js';
 export const GUARDIANS=[
  {id:'fear',name:'THE IRON WARDEN',lie:'FEAR',model:'fear',x:28,z:-23,color:'#d17a69',kicker:'TRIAL OF COURAGE',story:'The mine entrance shakes as the Iron Warden steps into the light. He feeds on the thought that you are alone. The miner’s journal points you toward Paul’s words to Timothy.',type:'sequence',prompt:'Paul names three gifts that answer fear. Restore them in the order they appear.',words:['of power','and of love','and of a sound mind'],answer:['of power','and of love','and of a sound mind'],hint:'The verse begins “For God hath not given us the spirit of fear; but…”',verse:'For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.',ref:'2 TIMOTHY 1:7 · KJV',lesson:'Courage is not pretending danger is absent. Scripture anchors courage in God’s gifts: power, love and a sound mind.'},
  {id:'deceit',name:'THE WHISPERER',lie:'DECEIT',model:'deceit',x:-39,z:-28,color:'#79b9a8',kicker:'TRIAL OF DISCERNMENT',story:'In the grove, the Whisperer speaks with a familiar voice. Mira’s note warns that not every confident voice tells the truth. Find the passage that instructs believers to test what they hear.',type:'reference',prompt:'Which reference contains the instruction, “Beloved, believe not every spirit, but try the spirits whether they are of God”?',choices:['1 John 4:1','James 1:5','Romans 8:28','Proverbs 3:5'],answer:'1 John 4:1',hint:'The passage begins with “Beloved” and is in John’s first letter.',verse:'Beloved, believe not every spirit, but try the spirits whether they are of God.',ref:'1 JOHN 4:1 · KJV',lesson:'Discernment is not suspicion of everyone. It is the careful practice of testing claims against God’s revealed truth.'},
@@ -23,9 +24,34 @@ export function buildGuardianEncounter(guardianId, playerLevel = 1, usedIds = []
   const bank = GUARDIAN_ENCOUNTERS[guardianId] || [];
   if (!guardian || !bank.length) return guardian;
 
-  const recent = new Set(usedIds.slice(-12));
-  let available = bank.filter(item => !recent.has(item.id));
-  if (available.length < 4) available = bank.slice();
+  // Expand each guardian's subject matter with the existing 28-belief Academy
+  // bank: 3 authored questions per related belief, at three thinking levels.
+  const relatedBeliefs = {
+    fear: [8, 9, 10, 11, 25],
+    deceit: [1, 2, 5, 13, 18],
+    pride: [10, 12, 14, 17, 19, 21, 22, 23],
+    despair: [25, 26, 27, 28]
+  };
+  const academyQuestions = BELIEFS
+    .filter(item => (relatedBeliefs[guardianId] || []).includes(item.number))
+    .flatMap(item => item.questions.map((question, index) => ({
+      id: `belief-${item.number}-q${index + 1}`,
+      kind: 'choice',
+      skill: index === 0 ? 'recall' : index === 1 ? 'comprehension' : 'application',
+      difficulty: index === 0 ? 'foundational' : index === 1 ? 'intermediate' : 'advanced',
+      beliefNumber: item.number,
+      ref: item.references[0],
+      prompt: question.prompt,
+      choices: question.choices,
+      answer: question.answer,
+      explanation: question.explanation,
+      hint: 'Open the Academy and study ' + item.title + ' before trying again.'
+    })));
+  const completeBank = [...bank, ...academyQuestions];
+
+  const recent = new Set(usedIds.slice(-24));
+  let available = completeBank.filter(item => !recent.has(item.id));
+  if (available.length < 4) available = completeBank.slice();
 
   const shuffled = items => [...items].sort(() => Math.random() - 0.5);
   const byKind = new Map();
