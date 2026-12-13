@@ -18,6 +18,8 @@ assert.ok(dampCameraYaw(0,1,1/60)>0,'positive time advances the camera');
 near(cameraBoomDistance(Infinity),9.6);
 near(cameraBoomDistance(8),7.18);
 near(cameraBoomDistance(2),5.6);
-near(cameraBoomDistance(30),9.6);
+near(cameraBoomDistance(2,9.6,3.8,.72),3.8);
+near(cameraBoomDistance(4.5,9.6,3.8,.72),3.78);
+near(cameraBoomDistance(30,9.6,3.8,.72),9.6);
 
 console.log('Camera rig tests passed: rear orientation, wrap-safe yaw damping, obstruction distance and recovery.');
