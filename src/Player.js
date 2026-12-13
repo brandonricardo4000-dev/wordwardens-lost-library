@@ -274,7 +274,7 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.NONE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(spawn.x+1.15,spawn.y+4.0,spawn.z+7.0,
+  controls.setLookAt(spawn.x+1.45,spawn.y+5.0,spawn.z+9.0,
    spawn.x,spawn.y+1.15,spawn.z,false);
   physics.step();
 
@@ -470,8 +470,8 @@ export class Player{
     const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
      .find(item=>item.object?.isMesh&&item.object.material);
     const safeDistance=hit
-     ?THREE.MathUtils.clamp(hit.distance-.82,2.9,7.2)
-     :7.2;
+     ?THREE.MathUtils.clamp(hit.distance-.95,4.0,9.6)
+     :9.6;
     this.cameraDistance=safeDistance;
     this.cameraDesiredPosition.copy(this.cameraTarget)
      .addScaledVector(this.cameraDirection,safeDistance);
