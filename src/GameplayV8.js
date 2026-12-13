@@ -82,13 +82,13 @@ export function createGameplayV8(options) {
     const base = entry.definition;
     const tier = nearestRegion(base);
     const maxHp = Math.round((base.id === 'hollow' ? 260 : 100) * tier.health);
-    const savedHp = progress.enemyHealth[base.id];
+    const alreadyCompleted = base.id === 'hollow' ? !!state.bossDefeated : !!state.recovered?.[base.id];
     return {
-      ...entry, tier: { ...tier }, maxHp, hp: Number.isFinite(savedHp) ? clamp(savedHp, 0, maxHp) : maxHp,
-      state: savedHp === 0 ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
-      range: base.id === 'deceit' ? 6.5 : base.id === 'hollow' ? 5 : 2.15,
+      ...entry, tier: { ...tier }, maxHp, hp: maxHp,
+      state: alreadyCompleted ? 'defeated' : 'idle', cooldown: 0.8 + Math.random() * 0.8, think: Math.random() * 0.12,
+      range: 4.1,
       patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 }, networkTarget: { x: base.x, z: base.z, rotationY: 0 },
-      lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: savedHp === 0, alertShown: false,
+      lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: alreadyCompleted, alertShown: false,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
   });
@@ -365,7 +365,7 @@ export function createGameplayV8(options) {
 
   function renderEnemyStatus(enemy) {
     if (!status) return;
-    status.textContent = enemy.definition.name + ' · ' + enemy.tier.label + ' · ' + Math.ceil(enemy.hp) + ' / ' + enemy.maxHp;
+    status.textContent = enemy.definition.name + ' · ' + (enemy.state === 'approach' ? 'APPROACHING' : 'SCRIPTURE CHALLENGE') + ' · ' + enemy.tier.label;
   }
 
   function hasLineOfSight(from, to) {
@@ -538,21 +538,26 @@ export function createGameplayV8(options) {
   }
 
   // Scripture guardians actively approach the learner, then stop at a respectful challenge distance. No physical damage or weapon combat.
+  // Guardians pursue the learner through the authored collision field, then hold
+  // a respectful distance for a non-violent Scripture encounter.
   function updateKnowledgeGuardian(enemy, dt) {
     const actor = enemy.actor, p = actor.group.position;
     if (!actor.group.visible || enemy.defeated) return;
     const dx = player.position.x - p.x, dz = player.position.z - p.z, d = Math.hypot(dx, dz);
-    const desired = Math.atan2(dx, dz);
-    const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
-    actor.group.rotation.y += clamp(delta, -2.8 * dt, 2.8 * dt);
-    if (d <= enemy.tier.detection && d > 3.35) {
+    const detection = enemy.tier.detection;
+    if (d <= detection && d > 4.1) {
       enemy.state = 'approach';
+      steer(enemy, dt, player.position);
       const speed = enemy.tier.speed * (d < 7 ? 0.62 : 0.82);
-      const step = Math.min(d - 3.35, speed * dt);
-      p.x += Math.sin(desired) * step; p.z += Math.cos(desired) * step;
+      const step = Math.min(d - 4.1, speed * dt);
+      p.x += enemy.moveDirection.x * step;
+      p.z += enemy.moveDirection.z * step;
       actor.setLocomotion(step / Math.max(dt, .001), { grounded: true, sprinting: d > 10 && enemy.tier.tier >= 4, dt });
     } else {
-      enemy.state = d <= 4.5 ? 'scripture-trial' : 'watchful';
+      const desired = Math.atan2(dx, dz);
+      const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
+      actor.group.rotation.y += clamp(delta, -2.8 * dt, 2.8 * dt);
+      enemy.state = d <= 5.2 ? 'scripture-trial' : 'watchful';
       actor.setLocomotion(0, { grounded: true, dt });
     }
     enemy.attackWindup = 0;
@@ -647,7 +652,7 @@ export function createGameplayV8(options) {
         if (record.state) enemy.state = record.state;
         if (Number.isInteger(record.phase)) enemy.phase = record.phase;
         if ((record.defeated || enemy.hp <= 0) && !enemy.defeated) { enemy.defeated = true; enemy.state = 'defeated'; enemy.actor.play('death', true); }
-        else if (record.defeated || enemy.hp <= 0) { enemy.defeated = true; enemy.state = 'defeated'; }
+        else if (record.defeated || enemy.defeated) { enemy.defeated = true; enemy.state = 'defeated'; }
       }
     },
     dispose() { armourVisual.parent?.remove(armourVisual); overlay?.remove(); status?.remove(); }
