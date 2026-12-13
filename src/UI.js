@@ -11,9 +11,9 @@ export function renderPuzzle(data,{onSolved,onHint}){
  $('puzzleKicker').textContent=data.kicker;$('puzzleTitle').textContent=data.name||'SCRIPTURE TRIAL';$('puzzleStory').textContent=data.story;
  $('puzzleProgress').textContent=data.type==='review'?'RETRIEVAL PRACTICE':data.type==='match'?'MATCH THE WITNESSES':data.type==='evidence'?'EVIDENCE HUNT · STAGE 1 / 2':'RESTORE THE INSCRIPTION';
  const say=(msg,bad=false)=>{feedback.textContent=msg;feedback.className=bad?'error':'';};
- let wrongAttempts=0, activeQuestion=data;
- const registerWrong=msg=>{wrongAttempts++;Audio.sfx.wrong();say(wrongAttempts===2&&data.hint?msg+' HINT: '+data.hint:msg,true);};
- const solve=msg=>{say(msg);Audio.sfx.correct();setTimeout(()=>onSolved(),450);};
+ let wrongAttempts=0, activeQuestion=data, solved=false;
+ const registerWrong=msg=>{if(solved)return;wrongAttempts++;Audio.sfx.wrong();say(wrongAttempts>=2&&(activeQuestion?.hint||data.hint)?msg+' HINT: '+(activeQuestion?.hint||data.hint):msg,true);};
+ const solve=msg=>{if(solved)return;solved=true;say(msg);Audio.sfx.correct();setTimeout(()=>onSolved(),450);};
  $('hintBtn').onclick=()=>{Audio.sfx.hint();say(activeQuestion?.hint||data.hint||'Look for the clue you discovered nearby.');onHint?.();};
  const correct=value=>{if(value===data.answer)solve('The inscription responds. The truth is restored.');else registerWrong('Not quite. Revisit the clue and try again.');};
  if(data.type==='sequence'||data.type==='unscramble'){
@@ -78,9 +78,15 @@ export function renderPuzzle(data,{onSolved,onHint}){
   const advance=message=>{
    if(locked)return;locked=true;Audio.sfx.correct();say(message||'Correct. Your reasoning is supported by Scripture.');
    setTimeout(()=>{
-    step++;locked=false;wrongAttempts=0;
-    if(step>=data.questions.length){say('The guardian’s challenge is complete. The truth has been restored.');Audio.sfx.sealRestored();setTimeout(onSolved,650);}
-    else draw();
+    step++;
+    if(step>=data.questions.length){
+     locked=true;
+     say('The guardian’s challenge is complete. The truth has been restored.');
+     Audio.sfx.sealRestored();
+     setTimeout(onSolved,650);
+    }else{
+     locked=false;wrongAttempts=0;draw();
+    }
    },650);
   };
   const wrong=message=>{
@@ -155,6 +161,7 @@ export function renderPuzzle(data,{onSolved,onHint}){
       if(locked)return;
       if(option.id!==q.bestId){wrong('That passage may be true, but it does not provide the strongest evidence for this claim.');return;}
       Audio.sfx.correct();say(q.bestWhy||'This passage directly supports the claim.');
+      wrongAttempts=0;
       qwrap.replaceChildren();updateProgress();const meta2=document.createElement('div');meta2.className='encounter-meta';meta2.textContent='EVIDENCE CHECK · '+q.ref;qwrap.append(meta2);
       addPrompt(q.weakPrompt||'Why is this the strongest evidence?');
       const reasons=document.createElement('div');reasons.className='answer-options';q.weakReasons.forEach(reason=>{
