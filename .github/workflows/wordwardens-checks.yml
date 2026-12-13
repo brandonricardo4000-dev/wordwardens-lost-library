@@ -30,6 +30,9 @@ jobs:
       - name: Validate player wall-slide movement logic
         run: npm run test:gameplay
 
+      - name: Validate rear-facing third-person camera rig
+        run: npm run test:camera
+
       - name: Validate Scripture encounter bank and 28-belief curriculum
         run: npm run test:content
 
