@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { resolveBlockedHorizontalVelocity } from './MovementMath.js';
-import { rearCameraYaw, dampCameraYaw, cameraBoomDistance } from './CameraRigMath.js';
+import { rearCameraYaw, dampCameraYaw, cameraBoomDistance, cameraFollowDistance } from './CameraRigMath.js';
 
 CameraControls.install({THREE});
 const keys=new Set();
@@ -264,7 +264,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=3.8;controls.maxDistance=13.0;
+  controls.minDistance=3.8;controls.maxDistance=16.25;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -275,7 +275,8 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.NONE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  const initialCameraOffset=new THREE.Vector3().setFromSphericalCoords(9.6,1.08,Math.PI);
+  const initialDistance=cameraFollowDistance(9.6);
+  const initialCameraOffset=new THREE.Vector3().setFromSphericalCoords(initialDistance,1.08,Math.PI);
   controls.setLookAt(
    spawn.x+initialCameraOffset.x,spawn.y+1.02+initialCameraOffset.y,spawn.z+initialCameraOffset.z,
    spawn.x,spawn.y+1.02,spawn.z,false
@@ -299,7 +300,8 @@ export class Player{
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
   this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();this.cameraHasDesiredPosition=false;
-  this.cameraDistance=9.6;this.cameraDesiredDistance=9.6;this.cameraFollowYaw=null;this.cameraFollowPolar=1.08;this.cameraFadeTimer=0;
+  this.cameraDistance=cameraFollowDistance(9.6);this.cameraDesiredDistance=this.cameraDistance;this.cameraFollowYaw=null;this.cameraFollowPolar=1.08;this.cameraFadeTimer=0;
+  this.cameraLookAhead=new THREE.Vector3();this.cameraDesiredLookAhead=new THREE.Vector3();
   this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
@@ -343,14 +345,16 @@ export class Player{
   this.actor=actor;
   this.syncActorToPlayer();
   this.cameraFollowYaw=rearCameraYaw(actor?.group?.rotation?.y??0);
-  const offset=new THREE.Vector3().setFromSphericalCoords(9.6,this.cameraFollowPolar,this.cameraFollowYaw);
-  this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
+  const followDistance=cameraFollowDistance(9.6);
+  const offset=new THREE.Vector3().setFromSphericalCoords(followDistance,this.cameraFollowPolar,this.cameraFollowYaw);
+  this.cameraTarget.set(this.pos.x,this.pos.y+1.12,this.pos.z);
+  this.cameraLookAhead.set(0,0,0);
   this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
   );
-  this.cameraDesiredDistance=9.6;this.cameraDistance=9.6;
+  this.cameraDesiredDistance=followDistance;this.cameraDistance=followDistance;this.cameraHasDesiredPosition=true;
  }
  resetPosition(){
   this.pos.set(this.spawn.x,this.spawn.y,this.spawn.z);
@@ -360,8 +364,10 @@ export class Player{
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
   this.cameraFollowYaw=rearCameraYaw(this.actor?.group?.rotation?.y??0);
-  this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
-  const offset=new THREE.Vector3().setFromSphericalCoords(9.6,this.cameraFollowPolar,this.cameraFollowYaw);
+  const followDistance=cameraFollowDistance(9.6);
+  this.cameraTarget.set(this.pos.x,this.pos.y+1.12,this.pos.z);
+  this.cameraLookAhead.set(0,0,0);
+  const offset=new THREE.Vector3().setFromSphericalCoords(followDistance,this.cameraFollowPolar,this.cameraFollowYaw);
   this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
@@ -475,12 +481,17 @@ export class Player{
  }
  resolveCameraObstruction(dt){
   const facingYaw=this.actor?.group?.rotation?.y??0;
-  const forwardX=Math.sin(facingYaw),forwardZ=Math.cos(facingYaw);
-  // Aim just ahead of the avatar so the player can read the path, not only the model.
-  this.cameraTarget.set(this.pos.x+forwardX*1.15,this.pos.y+1.08,this.pos.z+forwardZ*1.15);
   const targetYaw=rearCameraYaw(facingYaw);
   if(this.cameraFollowYaw===null)this.cameraFollowYaw=targetYaw;
-  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,18);
+  // Ignore tiny heading changes; rotate the camera only after a meaningful turn.
+  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,7.5,.085);
+  // Smooth a small velocity-based look-ahead independently from camera yaw.
+  const speed=Math.hypot(this.velocity.x,this.velocity.z);
+  const leadScale=THREE.MathUtils.clamp(speed*.11,0,.85);
+  this.cameraDesiredLookAhead.set(this.velocity.x*leadScale*.12,0,this.velocity.z*leadScale*.12);
+  const lookBlend=1-Math.exp(-5.5*Math.min(Math.max(dt,0),.05));
+  this.cameraLookAhead.lerp(this.cameraDesiredLookAhead,lookBlend);
+  this.cameraTarget.set(this.pos.x+this.cameraLookAhead.x,this.pos.y+1.12,this.pos.z+this.cameraLookAhead.z);
 
   // The camera direction always comes from the character's facing direction.
   // Obstacles can shorten the boom, but cannot turn it toward the front or overhead.
@@ -490,7 +501,7 @@ export class Player{
   if(this.cameraCheckTimer<=0){
    this.cameraCheckTimer=.033;
    this.cameraRaycaster.near=.3;
-   this.cameraRaycaster.far=9.6;
+   this.cameraRaycaster.far=cameraFollowDistance(9.6);
    // Three parallel probes catch corners and broad walls that a single centre ray misses.
    const probeRight=new THREE.Vector3().crossVectors(this.cameraDirection,new THREE.Vector3(0,1,0)).normalize();
    let nearestHit=Infinity;
@@ -501,16 +512,16 @@ export class Player{
      .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
     if(hit)nearestHit=Math.min(nearestHit,hit.distance);
    }
-   this.cameraDesiredDistance=cameraBoomDistance(nearestHit,9.6,3.8,.72);
+   this.cameraDesiredDistance=cameraBoomDistance(nearestHit,cameraFollowDistance(9.6),3.8,.72);
   }
 
   this.cameraDesiredPosition.copy(this.cameraTarget)
    .addScaledVector(this.cameraDirection,this.cameraDesiredDistance);
   const obstructed=this.cameraDesiredDistance<9.55;
-  const response=obstructed?24:16;
+  const response=obstructed?18:7.5;
   const blend=1-Math.exp(-response*Math.min(Math.max(dt,0),.05));
   if(!this.cameraHasDesiredPosition)this.cameraSmoothedPosition.copy(this.cameraDesiredPosition);
-  else this.cameraSmoothedPosition.copy(this.camera.position).lerp(this.cameraDesiredPosition,blend);
+  else this.cameraSmoothedPosition.lerp(this.cameraDesiredPosition,blend);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
