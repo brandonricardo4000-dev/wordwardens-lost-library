@@ -264,7 +264,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=5.6;controls.maxDistance=13.0;
+  controls.minDistance=3.8;controls.maxDistance=13.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -388,11 +388,11 @@ export class Player{
    input.normalize().multiplyScalar(strength);
   }
   this.sprinting=keys.has('ShiftLeft')||keys.has('ShiftRight')||touchState.sprint||pad.sprint;
-  const maxSpeed=this.sprinting?8.4:5.1;
+  const maxSpeed=this.sprinting?10.0:6.2;
   const target=input.clone().multiplyScalar(maxSpeed);
   const accelerating=input.lengthSq()>.001;
   const acceleration=this.grounded
-   ?(accelerating?(this.sprinting?15.5:12.5):13.5)
+   ?(accelerating?(this.sprinting?20:16):16)
    :(accelerating?3.4:.75);
   const velocityChange=new THREE.Vector3(
    target.x-this.velocity.x,0,target.z-this.velocity.z
@@ -467,17 +467,20 @@ export class Player{
     dt
    });
   }
-  this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
+  // CameraControls processes user input first; the follow rig then owns the final
+  // camera pose for this frame. There is only one automatic camera writer.
   this.controls.update(dt);
   this.resolveCameraObstruction(dt);
   this.updateDiagnostics();
  }
  resolveCameraObstruction(dt){
-  this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
   const facingYaw=this.actor?.group?.rotation?.y??0;
+  const forwardX=Math.sin(facingYaw),forwardZ=Math.cos(facingYaw);
+  // Aim just ahead of the avatar so the player can read the path, not only the model.
+  this.cameraTarget.set(this.pos.x+forwardX*1.15,this.pos.y+1.08,this.pos.z+forwardZ*1.15);
   const targetYaw=rearCameraYaw(facingYaw);
   if(this.cameraFollowYaw===null)this.cameraFollowYaw=targetYaw;
-  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,12);
+  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,18);
 
   // The camera direction always comes from the character's facing direction.
   // Obstacles can shorten the boom, but cannot turn it toward the front or overhead.
@@ -485,21 +488,22 @@ export class Player{
 
   this.cameraCheckTimer-=dt;
   if(this.cameraCheckTimer<=0){
-   this.cameraCheckTimer=.075;
+   this.cameraCheckTimer=.033;
    this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
    this.cameraRaycaster.near=.3;
    this.cameraRaycaster.far=9.6;
    const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
     .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
-   this.cameraDesiredDistance=cameraBoomDistance(hit?.distance,9.6,5.6,.85);
+   this.cameraDesiredDistance=cameraBoomDistance(hit?.distance,9.6,3.8,.72);
   }
 
   this.cameraDesiredPosition.copy(this.cameraTarget)
    .addScaledVector(this.cameraDirection,this.cameraDesiredDistance);
   const obstructed=this.cameraDesiredDistance<9.55;
-  const response=obstructed?14:9;
+  const response=obstructed?24:16;
   const blend=1-Math.exp(-response*Math.min(Math.max(dt,0),.05));
-  this.cameraSmoothedPosition.copy(this.camera.position).lerp(this.cameraDesiredPosition,blend);
+  if(!this.cameraHasDesiredPosition)this.cameraSmoothedPosition.copy(this.cameraDesiredPosition);
+  else this.cameraSmoothedPosition.copy(this.camera.position).lerp(this.cameraDesiredPosition,blend);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
