@@ -16,16 +16,16 @@ assert.ok(Math.abs(dampCameraYaw(0,1,.0)-0)<1e-9,'zero time does not move the ca
 assert.ok(dampCameraYaw(0,1,1/60)>0,'positive time advances the camera');
 near(dampCameraYaw(0,.04,1/60,7.5,.085),0);
 assert.ok(dampCameraYaw(0,.2,1/60,7.5,.085)>0,'camera follows meaningful turns outside its dead zone');
-near(cameraFollowDistance(9.6),12);
-near(cameraFollowDistance(10),12.5);
+near(cameraFollowDistance(9.6),15);
+near(cameraFollowDistance(10),15.625);
 
 near(cameraBoomDistance(Infinity),9.6);
-near(cameraBoomDistance(Infinity,cameraFollowDistance(9.6),3.8,.72),12);
+near(cameraBoomDistance(Infinity,cameraFollowDistance(9.6),3.8,.72),15);
 near(cameraBoomDistance(8),7.18);
 near(cameraBoomDistance(2),5.6);
 near(cameraBoomDistance(2,9.6,3.8,.72),3.8);
 near(cameraBoomDistance(5,9.6,3.8,.72),4.28);
 near(cameraBoomDistance(30,9.6,3.8,.72),9.6);
-near(cameraBoomDistance(30,cameraFollowDistance(9.6),3.8,.72),12);
+near(cameraBoomDistance(30,cameraFollowDistance(9.6),3.8,.72),15);
 
 console.log('Camera rig tests passed: rear orientation, wrap-safe yaw damping, obstruction distance and recovery.');
