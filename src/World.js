@@ -27,11 +27,25 @@ export const LOCATIONS=[
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export class World{
  constructor(scene,onProgress=()=>{}){this.scene=scene;this.lowPower=false;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];this.foliageMeshes=[];}
- loadGLTF(url){return new Promise((resolve,reject)=>this.loader.load(url,resolve,undefined,reject));}
+ loadGLTF(url,timeoutMs=18000){
+  return new Promise((resolve,reject)=>{
+   let settled=false;
+   const timer=setTimeout(()=>{
+    if(settled)return;
+    settled=true;
+    reject(new Error('Asset request timed out after '+timeoutMs+'ms: '+url));
+   },timeoutMs);
+   this.loader.load(url,
+    gltf=>{if(settled)return;settled=true;clearTimeout(timer);resolve(gltf);},
+    undefined,
+    error=>{if(settled)return;settled=true;clearTimeout(timer);reject(error instanceof Error?error:new Error('Unable to load asset: '+url));}
+   );
+  });
+ }
  async load(){
   const env=[['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
   let done=0;
-  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id]);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('Environment model did not load:',id,e);}done++;this.onProgress(.45*done/env.length,id);}));
+  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id],22000);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('[Wordwardens] Environment model unavailable; continuing with authored valley:',id,ASSETS[id],e);}done++;this.onProgress(.45*done/env.length,id);}));
   this.addTerrain();this.addOldTown();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();enhanceWorld(this);
   return this;
  }
@@ -327,7 +341,7 @@ export class World{
  async loadCharacter(id){
   if(this.gltf[id])return this.gltf[id];
   try{
-   const model=await this.loadGLTF(ASSETS[id]);
+   const model=await this.loadGLTF(ASSETS[id],16000);
    this.gltf[id]=model;
    return model;
   }catch(error){
