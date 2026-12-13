@@ -263,7 +263,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=2.65;controls.maxDistance=12.0;
+  controls.minDistance=4.0;controls.maxDistance=13.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -294,7 +294,7 @@ export class Player{
   this.cameraCheckTimer=0;
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
-  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();this.cameraHasDesiredPosition=false;this.cameraDistance=7.2;
+  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();this.cameraHasDesiredPosition=false;this.cameraDistance=9.6;
   this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
@@ -466,7 +466,7 @@ export class Player{
     this.cameraDirection.multiplyScalar(1/currentDistance);
     this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
     this.cameraRaycaster.near=.22;
-    this.cameraRaycaster.far=7.2;
+    this.cameraRaycaster.far=9.6;
     const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
      .find(item=>item.object?.isMesh&&item.object.material);
     const safeDistance=hit
@@ -475,7 +475,7 @@ export class Player{
     this.cameraDistance=safeDistance;
     this.cameraDesiredPosition.copy(this.cameraTarget)
      .addScaledVector(this.cameraDirection,safeDistance);
-    if(hit)this.cameraDesiredPosition.y+=Math.min(.28,Math.max(0,7.2-safeDistance)*.08);
+    if(hit)this.cameraDesiredPosition.y+=Math.min(.28,Math.max(0,9.6-safeDistance)*.08);
     this.cameraHasDesiredPosition=true;
    }
   }
