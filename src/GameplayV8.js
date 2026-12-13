@@ -89,6 +89,8 @@ export function createGameplayV8(options) {
       range: 4.1,
       patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 }, networkTarget: { x: base.x, z: base.z, rotationY: 0 },
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: alreadyCompleted, alertShown: false,
+      alertTimer: 0, surgeTime: 0, surgeCooldown: 2.4 + Math.random() * 2.2,
+      orbitAngle: Math.random() * Math.PI * 2, orbitDirection: Math.random() < 0.5 ? -1 : 1,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
   });
@@ -340,7 +342,7 @@ export function createGameplayV8(options) {
     touch?.querySelectorAll('[data-combat]').forEach(button => button.remove());
   }
 
-  function findTarget(range = 3.5) {
+  function findTarget(range = 30) {
     let target = null, best = range;
     for (const enemy of enemyRuntime) {
       if (!enemy.actor.group.visible || enemy.defeated || enemy.hp <= 0) continue;
@@ -365,7 +367,16 @@ export function createGameplayV8(options) {
 
   function renderEnemyStatus(enemy) {
     if (!status) return;
-    status.textContent = enemy.definition.name + ' · ' + (enemy.state === 'approach' ? 'APPROACHING' : 'SCRIPTURE CHALLENGE') + ' · ' + enemy.tier.label;
+    const labels = {
+      surging: 'RUSHING IN',
+      approaching: 'CLOSING THE DISTANCE',
+      pressing: 'PRESSING YOUR POSITION',
+      circling: 'CIRCLING · STAY ALERT',
+      'challenge-ready': 'SCRIPTURE TRIAL WITHIN REACH',
+      watchful: 'WATCHING'
+    };
+    status.dataset.state = enemy.state || 'watchful';
+    status.textContent = enemy.definition.name + ' · ' + (labels[enemy.state] || 'SCRIPTURE TRIAL') + ' · ' + enemy.tier.label;
   }
 
   function hasLineOfSight(from, to) {
@@ -533,6 +544,9 @@ export function createGameplayV8(options) {
   function createStatus() {
     status = document.createElement('div');
     status.className = 'v8-enemy-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
     status.textContent = 'Guardians await your knowledge. Approach to begin a Scripture trial.';
     document.querySelector('.hud')?.append(status);
   }
@@ -541,26 +555,100 @@ export function createGameplayV8(options) {
   // Guardians pursue the learner through the authored collision field, then hold
   // a respectful distance for a non-violent Scripture encounter.
   function updateKnowledgeGuardian(enemy, dt) {
-    const actor = enemy.actor, p = actor.group.position;
+    const actor = enemy.actor;
+    const p = actor.group.position;
     if (!actor.group.visible || enemy.defeated) return;
-    if (!state.elderMet && enemy.definition.id !== 'hollow') { enemy.state='watchful';actor.setLocomotion(0,{grounded:true,dt});return; }
-    const dx = player.position.x - p.x, dz = player.position.z - p.z, d = Math.hypot(dx, dz);
+
+    // Guardians remain watchful until Elder Asher explains the mission.
+    if (!state.elderMet && enemy.definition.id !== 'hollow') {
+      enemy.state = 'watchful';
+      actor.setLocomotion(0, { grounded: true, dt });
+      return;
+    }
+
+    const dx = player.position.x - p.x;
+    const dz = player.position.z - p.z;
+    const d = Math.hypot(dx, dz);
     const detection = enemy.tier.detection;
-    if (d <= detection && d > 4.1) {
-      enemy.state = 'approach';
-      steer(enemy, dt, player.position);
-      const speed = enemy.tier.speed * (d < 7 ? 0.62 : 0.82);
-      const step = Math.min(d - 4.1, speed * dt);
+    const isHollow = enemy.definition.id === 'hollow';
+    const standOff = isHollow ? 3.25 : 2.55;
+    enemy.lastDistance = d;
+    enemy.surgeCooldown = Math.max(0, enemy.surgeCooldown - dt);
+    enemy.surgeTime = Math.max(0, enemy.surgeTime - dt);
+    enemy.alertTimer += dt;
+
+    if (d > detection) {
+      enemy.state = 'watchful';
+      enemy.surgeTime = 0;
+      if (d > detection + 7) enemy.alertShown = false;
+      actor.setLocomotion(0, { grounded: true, dt });
+      return;
+    }
+
+    if (!enemy.alertShown) {
+      enemy.alertShown = true;
+      toast(enemy.definition.name + ' has found you. The Scripture trial is closing in.');
+    }
+
+    // A guardian does not deal physical damage. It actively pursues, feints forward,
+    // and pressures the player into a close-range knowledge encounter.
+    const surgeWindow = Math.min(detection - 1, isHollow ? 19 : 16);
+    if (d > 8 && d < surgeWindow && enemy.surgeCooldown <= 0 && enemy.surgeTime <= 0) {
+      enemy.surgeTime = isHollow ? 0.82 : 0.68;
+      enemy.surgeCooldown = isHollow ? 4.2 : 5.1;
+    }
+
+    if (d > standOff + 0.42) {
+      const lead = enemy.surgeTime > 0 ? 0.2 : 0.12;
+      const velocity = player.velocity || { x: 0, z: 0 };
+      const target = {
+        x: player.position.x + (Number(velocity.x) || 0) * lead,
+        z: player.position.z + (Number(velocity.z) || 0) * lead
+      };
+      steer(enemy, dt, target);
+
+      const basePursuit = Math.max(4.05, enemy.tier.speed * (isHollow ? 1.62 : 1.48));
+      const pursuitSpeed = enemy.surgeTime > 0
+        ? Math.min(isHollow ? 6.8 : 6.25, basePursuit * 1.48)
+        : d > 7.5 ? basePursuit : basePursuit * 0.88;
+      const step = Math.min(Math.max(0, d - standOff), pursuitSpeed * dt);
       p.x += enemy.moveDirection.x * step;
       p.z += enemy.moveDirection.z * step;
-      actor.setLocomotion(step / Math.max(dt, .001), { grounded: true, sprinting: d > 10 && enemy.tier.tier >= 4, dt });
+      enemy.state = enemy.surgeTime > 0 ? 'surging' : d > 7.5 ? 'approaching' : 'pressing';
+      actor.setLocomotion(step / Math.max(dt, 0.001), {
+        grounded: true,
+        sprinting: enemy.surgeTime > 0 || d > 8.5,
+        dt
+      });
     } else {
-      const desired = Math.atan2(dx, dz);
-      const delta = Math.atan2(Math.sin(desired - actor.group.rotation.y), Math.cos(desired - actor.group.rotation.y));
-      actor.group.rotation.y += clamp(delta, -2.8 * dt, 2.8 * dt);
-      enemy.state = d <= 5.2 ? 'scripture-trial' : 'watchful';
-      actor.setLocomotion(0, { grounded: true, dt });
+      // At close range the guardian keeps moving around the player instead of
+      // freezing face-to-face or clipping into the player model.
+      enemy.orbitAngle += dt * 0.58 * enemy.orbitDirection;
+      const orbitRadius = standOff + 0.2;
+      const orbitTarget = {
+        x: player.position.x + Math.cos(enemy.orbitAngle) * orbitRadius,
+        z: player.position.z + Math.sin(enemy.orbitAngle) * orbitRadius
+      };
+      steer(enemy, dt, orbitTarget);
+      const orbitDistance = distance(p, orbitTarget);
+      const orbitSpeed = isHollow ? 2.35 : 1.85;
+      const step = Math.min(orbitDistance, orbitSpeed * dt);
+      if (step > 0.015) {
+        p.x += enemy.moveDirection.x * step;
+        p.z += enemy.moveDirection.z * step;
+      }
+      enemy.state = d <= 4.9 ? 'challenge-ready' : 'circling';
+      actor.setLocomotion(step / Math.max(dt, 0.001), { grounded: true, dt });
     }
+
+    // Keep the guardian's attention visibly fixed on the player after steering
+    // toward a predicted position or an orbit waypoint.
+    const faceYaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
+    const faceDelta = Math.atan2(
+      Math.sin(faceYaw - actor.group.rotation.y),
+      Math.cos(faceYaw - actor.group.rotation.y)
+    );
+    actor.group.rotation.y += clamp(faceDelta, -6.4 * dt, 6.4 * dt);
     enemy.attackWindup = 0;
   }
 
