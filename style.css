@@ -383,6 +383,6 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
 .v8-enemy-status[data-state="surging"]{border-color:#d98c68;box-shadow:0 0 0 1px #d98c6840,0 0 26px #c7755140;background:#241b1b;
  animation:ww-guardian-surge .78s ease-in-out infinite alternate}
 .v8-enemy-status[data-state="approaching"],.v8-enemy-status[data-state="pressing"]{border-color:#d4ad68;box-shadow:0 0 18px #d4ad6830}
-.v8-enemy-status[data-state="circling"],.v8-enemy-status[data-state="challenge-ready"]{border-color:#91b89b;box-shadow:0 0 17px #91b89b28}
+.v8-enemy-status[data-state="repositioning"],.v8-enemy-status[data-state="challenge-ready"]{border-color:#91b89b;box-shadow:0 0 17px #91b89b28}
 @keyframes ww-guardian-surge{from{filter:brightness(1);transform:translateX(-50%) scale(1)}to{filter:brightness(1.2);transform:translateX(-50%) scale(1.015)}}
 @media(prefers-reduced-motion:reduce){.v8-enemy-status[data-state="surging"]{animation:none!important}}
