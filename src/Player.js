@@ -489,12 +489,19 @@ export class Player{
   this.cameraCheckTimer-=dt;
   if(this.cameraCheckTimer<=0){
    this.cameraCheckTimer=.033;
-   this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
    this.cameraRaycaster.near=.3;
    this.cameraRaycaster.far=9.6;
-   const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
-    .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
-   this.cameraDesiredDistance=cameraBoomDistance(hit?.distance,9.6,3.8,.72);
+   // Three parallel probes catch corners and broad walls that a single centre ray misses.
+   const probeRight=new THREE.Vector3().crossVectors(this.cameraDirection,new THREE.Vector3(0,1,0)).normalize();
+   let nearestHit=Infinity;
+   for(const side of [-.32,0,.32]){
+    const origin=this.cameraTarget.clone().addScaledVector(probeRight,side);
+    this.cameraRaycaster.set(origin,this.cameraDirection);
+    const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
+     .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
+    if(hit)nearestHit=Math.min(nearestHit,hit.distance);
+   }
+   this.cameraDesiredDistance=cameraBoomDistance(nearestHit,9.6,3.8,.72);
   }
 
   this.cameraDesiredPosition.copy(this.cameraTarget)
