@@ -267,11 +267,8 @@ function frame(now){
     currentTarget=target;showInteraction(target);
     // Do not interrupt the player at the edge of detection. Let the guardian
     // visibly close the gap first; the touch/keyboard interaction remains available.
-    if(approaching.distance<=4.6&&!guardianAutoEngaged.has(approaching.guardian.id)&&!modalOpen){
-     guardianAutoEngaged.add(approaching.guardian.id);
-     UI.toast(approaching.guardian.name+' is upon you. Your Scripture trial begins.');
-     interact(approaching.guardian.id);
-    }
+    // Encounters are player-initiated. Proximity creates pressure and offers
+    // the interaction, but never steals control or opens a modal unexpectedly.
    }else{
     const sealsRestored=Object.keys(state.restored).filter(k=>state.restored[k]).length===4;
     const bossDistance=bossActor?dist(player.position,bossActor.group.position):Infinity;
@@ -283,7 +280,7 @@ function frame(now){
        : 'Begin the Hollow King’s final Scripture trial';
      currentTarget={id:'boss',label:bossLabel,x:bossActor.group.position.x,z:bossActor.group.position.z,d:bossDistance};
      showInteraction(currentTarget);
-     if(bossDistance<=4.6&&!guardianAutoEngaged.has('hollow')&&!modalOpen){guardianAutoEngaged.add('hollow');UI.toast('The Hollow King is upon you. Test his final claim with Scripture.');interact('boss');}
+     // The final trial also remains player-initiated; proximity must not interrupt exploration.
     }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
    }
   }
