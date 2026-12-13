@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - design/bible-knowledge-league-2027
+      - feature/wordwardens-v8-gameplay
   pull_request:
     branches:
       - design/bible-knowledge-league-2027
@@ -25,6 +26,15 @@ jobs:
 
       - name: Build browser game
         run: npm run build
+
+      - name: Validate player wall-slide movement logic
+        run: npm run test:gameplay
+
+      - name: Validate rear-facing third-person camera rig
+        run: npm run test:camera
+
+      - name: Validate Scripture encounter bank and 28-belief curriculum
+        run: npm run test:content
 
       - name: Install multiplayer server dependencies
         run: npm --prefix multiplayer-server install --no-audit --no-fund

@@ -27,11 +27,25 @@ export const LOCATIONS=[
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export class World{
  constructor(scene,onProgress=()=>{}){this.scene=scene;this.lowPower=false;this.loader=new GLTFLoader();this.onProgress=onProgress;this.gltf={};this.mixers=[];this.actors={};this.markers=[];this.landmarks=[];this.time=0;this.collisionVolumes=[];this.cameraMeshes=[];this.lanterns=[];this.foliageMeshes=[];}
- loadGLTF(url){return new Promise((resolve,reject)=>this.loader.load(url,resolve,undefined,reject));}
+ loadGLTF(url,timeoutMs=18000){
+  return new Promise((resolve,reject)=>{
+   let settled=false;
+   const timer=setTimeout(()=>{
+    if(settled)return;
+    settled=true;
+    reject(new Error('Asset request timed out after '+timeoutMs+'ms: '+url));
+   },timeoutMs);
+   this.loader.load(url,
+    gltf=>{if(settled)return;settled=true;clearTimeout(timer);resolve(gltf);},
+    undefined,
+    error=>{if(settled)return;settled=true;clearTimeout(timer);reject(error instanceof Error?error:new Error('Unable to load asset: '+url));}
+   );
+  });
+ }
  async load(){
   const env=[['grove',[-53,-.04,-30],1.04,0],['scriptorium',[-53,-.04,36],.72,0],['castle',[53,-.04,-8],1,Math.PI/2]];
   let done=0;
-  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id]);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('Environment model did not load:',id,e);}done++;this.onProgress(.45*done/env.length,id);}));
+  await Promise.all(env.map(async([id,p,s,r])=>{try{const g=await this.loadGLTF(ASSETS[id],22000);const root=g.scene;root.name='WORLD_'+id;root.position.set(...p);root.scale.setScalar(s);root.rotation.y=r;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});this.scene.add(root);this.gltf[id]=g;}catch(e){console.warn('[Wordwardens] Environment model unavailable; continuing with authored valley:',id,ASSETS[id],e);}done++;this.onProgress(.45*done/env.length,id);}));
   this.addTerrain();this.addOldTown();this.addTrails();this.addWaystone();this.addPOIs();this.addLanterns();this.addDust();enhanceWorld(this);
   return this;
  }
@@ -144,7 +158,7 @@ export class World{
      -4.08,5.23,zz, 4.08,5.23,zz, 0,7.25,zz
     ],3));
     geo.setIndex([0,1,2]);geo.computeVertexNormals();
-    const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;
+    const gable=add(g,geo,mats.wall,0,0,0);gable.material.side=THREE.DoubleSide;this.cameraMeshes.push(gable);
    }
    // Tiled roof planes and ridge beam.
    const leftRoof=add(g,new THREE.BoxGeometry(4.9,.42,9.15),mats.roof,-2.25,6.27,0);
@@ -302,9 +316,40 @@ export class World{
   for(let i=0;i<count;i++){p[i*3]=(Math.random()-.5)*150;p[i*3+1]=.5+Math.random()*7;p[i*3+2]=(Math.random()-.5)*130;const q=new THREE.Color(Math.random()>.5?0xe6c77b:0x9bc9b8);c[i*3]=q.r;c[i*3+1]=q.g;c[i*3+2]=q.b;}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setAttribute('color',new THREE.BufferAttribute(c,3));this.dust=new THREE.Points(geo,new THREE.PointsMaterial({size:.055,vertexColors:true,transparent:true,opacity:.62,depthWrite:false}));this.scene.add(this.dust);
  }
+ createFallbackCharacter(id){
+  const palette={
+   hero:[0x344b61,0xc8a878],elder:[0x8d785b,0xd8c5a3],mira:[0x456b70,0xd5b98b],
+   fear:[0x6b5148,0x9d765f],deceit:[0x536b5b,0x9b765a],pride:[0x765247,0xb28b65],despair:[0x484451,0x786b73]
+  };
+  const [cloth,skin]=palette[id]||palette.hero;
+  const root=new THREE.Group();
+  const bodyMat=new THREE.MeshStandardMaterial({color:cloth,roughness:.82});
+  const skinMat=new THREE.MeshStandardMaterial({color:skin,roughness:.9});
+  const darkMat=new THREE.MeshStandardMaterial({color:0x302a28,roughness:.9});
+  const add=(geometry,material,x,y,z)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);return mesh;};
+  add(new THREE.CylinderGeometry(.31,.39,.78,10),bodyMat,0,1.03,0);
+  add(new THREE.SphereGeometry(.245,12,10),skinMat,0,1.61,0);
+  add(new THREE.CylinderGeometry(.075,.105,.66,8),skinMat,-.39,1.04,0);
+  add(new THREE.CylinderGeometry(.075,.105,.66,8),skinMat,.39,1.04,0);
+  add(new THREE.CylinderGeometry(.115,.14,.72,8),darkMat,-.17,.36,0);
+  add(new THREE.CylinderGeometry(.115,.14,.72,8),darkMat,.17,.36,0);
+  if(id==='elder'||id==='mira'){
+   add(new THREE.ConeGeometry(.29,.38,10),bodyMat,0,1.78,0);
+  }
+  return {scene:root,animations:[],userData:{fallback:true,assetId:id}};
+ }
  async loadCharacter(id){
-  if(!this.gltf[id])this.gltf[id]=await this.loadGLTF(ASSETS[id]);
-  return this.gltf[id];
+  if(this.gltf[id])return this.gltf[id];
+  try{
+   const model=await this.loadGLTF(ASSETS[id],16000);
+   this.gltf[id]=model;
+   return model;
+  }catch(error){
+   console.error('[Wordwardens] Character asset failed; using local fallback:',id,ASSETS[id],error);
+   const fallback=this.createFallbackCharacter(id);
+   this.gltf[id]=fallback;
+   return fallback;
+  }
  }
  spawnCharacter(gltf){
   const model=SkeletonUtils.clone(gltf.scene);

@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
-import {GUARDIANS,FINAL_TRIAL} from './Quest.js';
+import {GUARDIANS,FINAL_TRIAL,buildGuardianEncounter,buildFinalEncounter} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
 import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
 import * as Audio from './Audio.js';
 import * as UI from './UI.js';
 import {Multiplayer} from './Multiplayer.js';
+import {createGameplayV8} from './GameplayV8.js';
 const $=UI.$;
 const renderProfile=getRenderProfile();
 let qualityPixelRatio=renderProfile.startingPixelRatio;
@@ -34,7 +35,7 @@ const multiplayer=new Multiplayer({
  onStatus:message=>{const el=$('coopStatus');if(el)el.textContent=message;if(started&&multiplayer.active)UI.toast(message);},
  onStarted:()=>{applyCoopSpawn();UI.hide('coopScreen');startGame(true);UI.toast('Your team has entered the valley. Find the three marked shared trials.');}
 });
-let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
+let player,actors={},enemyActors=[],townCitizens=[],miraActor,elderActor,bossActor,gameplay,started=false,paused=true,modalOpen=false,last=performance.now(),clock=0,currentTarget=null,waypoint=null;
 const state={elderMet:false,recovered:{},restored:{},defeated:{},clues:[],codex:[],beliefsProgress:{},sideQuests:{},xp:0,hp:100,bossDefeated:false,rescued:false};
 const saveKey='wordwardens-lost-library-v7';
 try{const saved=JSON.parse(localStorage.getItem(saveKey)||'null');if(saved)Object.assign(state,saved);}catch{}
@@ -63,14 +64,28 @@ function updateMap(){
   if(waypoint){ctx.strokeStyle='#f5df9c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(waypoint.x),pz(waypoint.z),id==='miniMap'?8:13,0,Math.PI*2);ctx.stroke();}
  }
 }
-function showInteraction(label){$('interactionText').textContent=label;$('interaction').classList.remove('hidden');}
-function hideInteraction(){$('interaction').classList.add('hidden');}
+function showInteraction(target){
+ $('interactionText').textContent=target.label;
+ $('interaction').classList.remove('hidden');
+ const button=$('touchInteract');
+ if(button){
+  const guardian=GUARDIANS.some(g=>g.id===target.id);
+  button.textContent=guardian?'START TRIAL':'TALK / USE';
+  button.setAttribute('aria-label',guardian?'Start Scripture challenge':'Talk or use');
+  button.classList.toggle('challenge-ready',guardian);
+ }
+}
+function hideInteraction(){
+ $('interaction').classList.add('hidden');
+ const button=$('touchInteract');
+ if(button){button.textContent='TALK / USE';button.setAttribute('aria-label','Talk or use');button.classList.remove('challenge-ready');}
+}
 function nearestTarget(){
  const p=player.position,candidates=[];
  if(!state.elderMet)candidates.push({id:'elder',label:'Speak with Elder Asher',x:-1,z:9,d:dist(p,{x:-1,z:9})});
  const pending=Object.keys(state.recovered).filter(k=>state.recovered[k]&&!state.restored[k]);
  if(pending.length)candidates.push({id:'waystone',label:'Restore the Echo Seals',x:-4.5,z:3.5,d:dist(p,{x:-4.5,z:3.5})});
- for(const g of GUARDIANS){if(!state.recovered[g.id])candidates.push({id:g.id,label:`Face ${g.name}`,x:g.x,z:g.z,d:dist(p,g)});}
+ for(const g of GUARDIANS){if(!state.recovered[g.id]){const ep=actors[g.id]?.group.position||g;candidates.push({id:g.id,label:`Challenge ${g.name} with Scripture`,x:ep.x,z:ep.z,d:dist(p,ep)});}}
  for(const q of world.markers){
   if(q.coopStation){
    if(multiplayer.active&&!multiplayer.isStationComplete(q.coopStation)){
@@ -82,14 +97,17 @@ function nearestTarget(){
   if(!state.clues.includes(q.id))candidates.push({id:q.id,label:q.challenge?`Investigate ${q.name}`:`Examine ${q.name}`,x:q.x,z:q.z,d:dist(p,q)});
  }
  for(const n of townCitizens){const np=n.actor.group.position;candidates.push({id:n.id,label:`Speak with ${n.name}`,x:np.x,z:np.z,d:dist(p,np)});}
- if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
+ if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Face the Hollow King’s final Scripture trial',x:53,z:-8,d:dist(p,{x:53,z:-8})});
  if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
+ // Give a nearby guardian encounter priority so a clue or town NPC cannot steal the interaction.
+ const guardianTarget=candidates.filter(c=>GUARDIANS.some(g=>g.id===c.id)).sort((a,b)=>a.d-b.d)[0];
+ if(guardianTarget&&guardianTarget.d<=5.8)return guardianTarget;
  candidates.sort((a,b)=>a.d-b.d);return candidates[0]?.d<4.2?candidates[0]:null;
 }
 function dialogueOpen(name,text,role){UI.dialogue(name,text,role);paused=true;modalOpen=true;}
 function openPuzzle(data,onSolved){
  paused=true;modalOpen=true;
- UI.renderPuzzle(data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
+ UI.renderPuzzle(gameplay?.preparePuzzle(data)||data,{onSolved:()=>{UI.hide('puzzleScreen');UI.revelation(data.name||'TRUTH RESTORED',data.verse,data.ref,data.lesson);pendingSolved=onSolved;},onHint:()=>{state.xp=Math.max(0,state.xp);}});
 }
 let pendingSolved=null;
 function restoreSeals(){
@@ -109,7 +127,27 @@ function interact(id){
   return;
  }
  const g=GUARDIANS.find(x=>x.id===id);
- if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}openPuzzle(g,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('attack',true);guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
+ if(g){
+  if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}
+  const history=state.encounterHistory?.[id]||[];
+  const level=getLevelInfo(state.xp).level;
+  const challenge=buildGuardianEncounter(id,level,history)||g;
+  if(challenge.questions?.length){
+   state.encounterHistory||={};state.encounterHistory[id]=[...history,...challenge.questions.map(q=>q.id)].slice(-12);save();
+  }
+  openPuzzle(challenge,()=>{
+   state.recovered[id]=true;state.defeated[id]=true;
+   state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});
+   state.xp+=60;gameplay?.grantReward('guardian',id);save();
+   const enemy=actors[id];
+   // The guardian is overcome through understanding; no physical attack or death animation.
+   enemy?.play('idle',true);if(player.actor)player.actor.play('idle');
+   guardianAuras[id]?.fadeOut();delete guardianAuras[id];
+   particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:48,speed:2.0,life:1.15}));
+   setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);
+   pendingSolved=null;setObjective();updateVitals();
+  });return;
+ }
  const clue=world.markers.find(x=>x.id===id);
  if(clue?.coopStation){multiplayer.activateStation(clue.coopStation,clue.plate);return;}
  if(clue){
@@ -117,7 +155,7 @@ function interact(id){
    if(state.sideQuests[id]){UI.toast('This discovery has already been completed.');return;}
    openPuzzle(clue.challenge,()=>{
     state.clues.push(id);state.sideQuests[id]=true;
-    const reward=clue.rewardXP||35;state.xp+=reward;
+    const reward=clue.rewardXP||35;state.xp+=reward;gameplay?.grantReward('discovery',id);
     state.codex.push({verse:clue.challenge.verse,ref:clue.challenge.ref,lesson:clue.challenge.lesson});
     save();updateVitals();updateMap();
     UI.toast(`Discovery completed · +${reward} learning XP`);
@@ -126,13 +164,30 @@ function interact(id){
   }
   state.clues.push(id);save();dialogueOpen(clue.title,clue.text,'FIELD DISCOVERY');updateMap();return;
  }
- if(id==='boss'){if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}openPuzzle(FINAL_TRIAL,()=>{state.bossDefeated=true;state.xp+=120;state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});if(bossActor)bossActor.play('death',true);Audio.sfx.bossDefeated();particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);save();setObjective();});return;}
+ if(id==='boss'){
+  if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}
+  const history=state.encounterHistory?.hollow||[];
+  const finalChallenge=buildFinalEncounter(getLevelInfo(state.xp).level,history);
+  state.encounterHistory||={};state.encounterHistory.hollow=[...history,...finalChallenge.questions.map(q=>q.id)].slice(-32);save();
+  openPuzzle(finalChallenge,()=>{
+   state.bossDefeated=true;gameplay?.grantReward('boss','hollow');state.xp+=120;
+   state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});
+   // The Hollow King's deception is dissolved by the learner's demonstrated understanding.
+   if(bossActor)bossActor.play('idle',true);
+   Audio.sfx.bossDefeated();
+   particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));
+   setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);
+   save();setObjective();
+  });return;
+ }
  if(id==='mira'){state.rescued=true;save();Audio.sfx.rescue();particles.push(spawnBurst(scene,new THREE.Vector3(63,1.5,-8),0xf0d18a,{count:64,speed:3.1,life:1.15}));UI.hide('dialogueScreen');UI.show('endingScreen');paused=true;modalOpen=true;return;}
 }
 
 let lastKnownLevel=null;
 function updateVitals(){
- UI.updateVitals(state.hp,state.xp);
+ const maxHealth=100+(gameplay?.getStats?.().health||0);
+ UI.updateVitals(Math.min(100,state.hp/Math.max(1,maxHealth)*100),state.xp);
+ $('healthText').textContent=Math.ceil(state.hp);
  const level=getLevelInfo(state.xp);
  $('xpText').textContent=level.title.toUpperCase()+' · '+state.xp+' XP';
  $('xpBar').style.width=level.progress+'%';
@@ -187,7 +242,45 @@ function frame(now){
  const frameTime=Math.max(.001,(now-last)/1000||.016);
  const dt=Math.min(.04,frameTime);last=now;clock+=dt;
  adaptRenderResolution(frameTime);
- if(!paused&&player){player.update(dt);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget)showInteraction(currentTarget.label);else hideInteraction();}}
+ if(!paused&&player){
+  player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();
+  targetTimer-=dt;
+  if(targetTimer<=0){
+   targetTimer=.12;
+   currentTarget=nearestTarget();
+   const approaching=GUARDIANS
+    .filter(g=>!state.recovered[g.id]&&actors[g.id]?.group.visible)
+    .map(g=>({guardian:g,actor:actors[g.id],distance:dist(player.position,actors[g.id].group.position)}))
+    .filter(item=>item.distance<=10)
+    .sort((a,b)=>a.distance-b.distance)[0];
+   if(approaching){
+    const label=approaching.distance>7.5
+     ? approaching.guardian.name+' is closing in — prepare for a Scripture challenge'
+     : approaching.distance>4.6
+      ? approaching.guardian.name+' is pressing closer — begin the trial when ready'
+      : 'Begin the Scripture trial with '+approaching.guardian.name;
+    const target={id:approaching.guardian.id,label,x:approaching.actor.group.position.x,z:approaching.actor.group.position.z,d:approaching.distance};
+    currentTarget=target;showInteraction(target);
+    // Do not interrupt the player at the edge of detection. Let the guardian
+    // visibly close the gap first; the touch/keyboard interaction remains available.
+    // Encounters are player-initiated. Proximity creates pressure and offers
+    // the interaction, but never steals control or opens a modal unexpectedly.
+   }else{
+    const sealsRestored=Object.keys(state.restored).filter(k=>state.restored[k]).length===4;
+    const bossDistance=bossActor?dist(player.position,bossActor.group.position):Infinity;
+    if(sealsRestored&&!state.bossDefeated&&bossActor?.group.visible&&bossDistance<=10){
+     const bossLabel=bossDistance>7.5
+      ? 'The Hollow King is advancing — prepare for the final Scripture trial'
+      : bossDistance>4.6
+       ? 'The Hollow King is pressing closer — face the final trial when ready'
+       : 'Begin the Hollow King’s final Scripture trial';
+     currentTarget={id:'boss',label:bossLabel,x:bossActor.group.position.x,z:bossActor.group.position.z,d:bossDistance};
+     showInteraction(currentTarget);
+     // The final trial also remains player-initiated; proximity must not interrupt exploration.
+    }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
+   }
+  }
+ }
  world.update(dt,clock,player?.position);
  for(const id in guardianAuras)guardianAuras[id]?.update(dt,clock);
  for(let i=particles.length-1;i>=0;i--){if(!particles[i](dt))particles.splice(i,1);}
@@ -197,12 +290,16 @@ function frame(now){
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(qualityPixelRatio);composer.setPixelRatio?.(qualityPixelRatio);renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);}
 window.addEventListener('resize',resize);
 async function init(){
+ let bootStage='opening the valley';
  try{
+  bootStage='opening the valley';
   $('loadText').textContent='Opening the valley…';await world.load();
   $('loadFill').style.width='60%';
+  bootStage='loading character models';
   $('loadText').textContent='Calling the guardians…';
   const [heroG,elderG,miraG,fearG,deceitG,prideG,despairG]=await Promise.all(['hero','elder','mira','fear','deceit','pride','despair'].map(k=>world.loadCharacter(k)));
   $('loadFill').style.width='82%';
+  bootStage='placing valley characters';
   elderActor=world.spawnCharacter(elderG);elderActor.group.position.set(-1,0,9);elderActor.group.rotation.y=Math.PI;
   miraActor=world.spawnCharacter(miraG);miraActor.group.position.set(63,0,-8);miraActor.group.visible=state.bossDefeated&&!state.rescued;
   const dressCitizen=(actor,tint)=>{
@@ -219,18 +316,28 @@ async function init(){
    {id:'town-scribe',name:'Eliab the Archivist',role:'KEEPER OF THE READING STAND',actor:scribe,talks:0,
     path:[{x:2.2,z:7.6},{x:3.6,z:8.8},{x:2.7,z:10.1},{x:2.2,z:7.6}],pathIndex:0,intro:'The archive is open to any traveller willing to study carefully. Begin with the passage itself. Ask who is speaking, what problem is being addressed and how the words fit the larger story. The Scriptorium holds a record for those who investigate.',followup:'A verse removed from its context can be made to say almost anything. Read the surrounding passage before drawing a conclusion.'}
   ];
+  bootStage='initialising player physics and camera';
   player=await Player.create(scene,camera,renderer,world);const hero=world.spawnCharacter(heroG);player.setActor(hero);multiplayer.setAvatarTemplate(heroG);
   player.onJump=()=>Audio.sfx.jump();
   player.onLand=()=>{Audio.sfx.land();particles.push(spawnBurst(scene,player.position.clone().add(new THREE.Vector3(0,.04,0)),0xd8c9a2,{count:14,speed:1.05,life:.42,size:.065,gravity:.55}));};
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;else guardianAuras[g.id]=addGuardianAura(scene,g.x,g.z,g.color);actors[g.id]=actor;enemyActors.push(actor);}
   bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
+  bootStage='initialising Scripture guardians';
+  gameplay=createGameplayV8({scene,player,state,enemies:[...GUARDIANS.map(definition=>({definition,actor:actors[definition.id]})),{definition:{id:'hollow',name:'THE HOLLOW KING',x:54,z:-8},actor:bossActor}],world,save,updateVitals,toast:UI.toast,multiplayer,isPlaying:()=>started&&!paused,setPaused:value=>{paused=value;modalOpen=value;},lowPower:renderProfile.constrained});
   if(state.bossDefeated&&!state.rescued)miraActor.group.visible=true;
   GUARDIANS.forEach((g,i)=>{if(state.restored[g.id]){world.waystone.shards[i].material.opacity=.96;world.waystone.shards[i].material.emissiveIntensity=1.2;}});
   if(Object.keys(state.restored).filter(k=>state.restored[k]).length){hemi.intensity=2.05;sun.intensity=2.3;}
+  bootStage='preparing the playable interface';
   updateVitals();setObjective();updateMap();
   $('loadFill').style.width='100%';$('loadText').textContent='The valley is ready.';setTimeout(()=>{$('loading').classList.add('done');},500);
- }catch(e){console.error(e);$('loadText').textContent='The world could not load. Refresh to try again.';$('assetStatus').textContent='Asset loading failed: '+e.message;}
+ }catch(e){
+  console.error('[Wordwardens startup failure]',bootStage,e);
+  $('loadText').textContent='STARTUP FAILED · '+bootStage;
+  $('assetStatus').textContent='Startup failed at '+bootStage+': '+(e?.message||String(e));
+  const diagnostic=$('loadError');
+  if(diagnostic){diagnostic.textContent=(e?.stack||e?.message||String(e)).slice(0,1800);diagnostic.hidden=false;}
+ }
 }
 
 function setCoopStatus(message){$('coopStatus').textContent=message;}
@@ -269,6 +376,7 @@ function renderCoop(snapshot=multiplayer.snapshot){
  $('coopHud').classList.toggle('hidden',!connected||!snapshot.started);
  $('coopHudRoster').textContent=(snapshot.players||[]).map(p=>p.displayName).join(' · ');
  $('coopHudProgress').textContent=(snapshot.completedStations||0)+' / 3 shared trials';
+ if(snapshot.connected){gameplay?.syncEnemyState(snapshot.enemies||[]);if(snapshot.started)multiplayer.setArmorMask(gameplay?.getArmorMask?.()||0);if(Number.isFinite(snapshot.localHp)){state.hp=snapshot.localHp;updateVitals();}}
 }
 function applyCoopSpawn(){
  const local=multiplayer.getLocalPlayer();
@@ -279,7 +387,7 @@ function applyCoopSpawn(){
  player.body.setNextKinematicTranslation(next);
  player.velocity.set(0,0,0);player.ySpeed=0;
  player.syncActorToPlayer();
- player.controls.setLookAt(next.x+1,next.y+2.75,next.z+4.55,next.x,next.y+1.12,next.z,false);
+ player.controls.setLookAt(next.x+1.15,next.y+4.0,next.z+7.0,next.x,next.y+1.15,next.z,false);
 }
 function startGame(cooperative=false){
  if(!cooperative&&multiplayer.connected){void multiplayer.leave();}
