@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { resolveBlockedHorizontalVelocity } from './MovementMath.js';
 
 CameraControls.install({THREE});
 const keys=new Set();
@@ -390,10 +391,17 @@ export class Player{
   }
   if(!jumpHeld)this.jumpQueued=false;
   this.ySpeed=Math.max(this.ySpeed-25*dt,-18);
+  const requestedX=this.velocity.x*dt,requestedZ=this.velocity.z*dt;
   this.controller.computeColliderMovement(this.collider,{
-   x:this.velocity.x*dt,y:this.ySpeed*dt,z:this.velocity.z*dt
+   x:requestedX,y:this.ySpeed*dt,z:requestedZ
   });
   const actual=this.controller.computedMovement();
+  // Rapier slides the capsule around corners, but velocity must also lose the
+  // component directed into a wall or it will keep pushing on every frame.
+  const resolvedVelocity=resolveBlockedHorizontalVelocity(
+   this.velocity.x,this.velocity.z,requestedX,requestedZ,actual.x,actual.z
+  );
+  this.velocity.x=resolvedVelocity.x;this.velocity.z=resolvedVelocity.z;
   this.pos.x+=actual.x;this.pos.y+=actual.y;this.pos.z+=actual.z;
   this.grounded=this.controller.computedGrounded();
   if(wasGrounded&&!this.grounded)this.hasLeftGround=true;
