@@ -396,25 +396,41 @@ export function createGameplayV8(options) {
     const actor = enemy.actor, p = actor.group.position;
     const dx = target.x - p.x, dz = target.z - p.z;
     const length = Math.max(0.001, Math.hypot(dx, dz));
-    let sx = dx / length, sz = dz / length;
-    // Static obstacle repulsion is recalculated on the AI think interval, not every frame.
-    for (const obstacle of world.collisionVolumes || []) {
-      const ox = p.x - obstacle.x, oz = p.z - obstacle.z;
-      const rx = (obstacle.hx || 0.5) + 1.0, rz = (obstacle.hz || 0.5) + 1.0;
-      if (Math.abs(ox) < rx && Math.abs(oz) < rz) {
-        const px = ox / Math.max(0.15, rx), pz = oz / Math.max(0.15, rz);
-        const push = Math.max(0, 1 - Math.hypot(px, pz)) * 1.65;
-        sx += (px || 0.08) * push;
-        sz += (pz || -0.08) * push;
+    const desiredX = dx / length, desiredZ = dz / length;
+    const obstacles = world.collisionVolumes || [];
+    // Probe several nearby headings. Choose the clearest direction that still
+    // makes progress toward the target; this is more stable than pushing
+    // directly into a wall and hoping repulsion eventually frees the guardian.
+    const offsets = [0, -0.42, 0.42, -0.82, 0.82, -1.2, 1.2, -1.72, 1.72, Math.PI];
+    let bestX = desiredX, bestZ = desiredZ, bestScore = -Infinity;
+    for (const angle of offsets) {
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const sx = desiredX * c - desiredZ * s;
+      const sz = desiredX * s + desiredZ * c;
+      let clearance = 1;
+      for (const obstacle of obstacles) {
+        if ((obstacle.hy || 0) < 0.25) continue;
+        const rx = (obstacle.hx || 0.5) + 0.72;
+        const rz = (obstacle.hz || 0.5) + 0.72;
+        // Sample the proposed path at increasing distances to avoid selecting
+        // a direction that is clear for one step but immediately blocked.
+        for (const sample of [0.65, 1.25, 1.9]) {
+          const x = p.x + sx * sample, z = p.z + sz * sample;
+          const nx = Math.abs(x - obstacle.x) / rx;
+          const nz = Math.abs(z - obstacle.z) / rz;
+          if (nx < 1 && nz < 1) clearance -= (1 - Math.max(nx, nz)) * (sample < 1 ? 2.4 : 1.25);
+        }
       }
+      const progress = sx * desiredX + sz * desiredZ;
+      const score = progress * 1.8 + clearance;
+      if (score > bestScore) { bestScore = score; bestX = sx; bestZ = sz; }
     }
-    const steerLength = Math.max(0.001, Math.hypot(sx, sz));
-    sx /= steerLength; sz /= steerLength;
-    enemy.moveDirection.x = sx;
-    enemy.moveDirection.z = sz;
-    const desiredYaw = Math.atan2(sx, sz);
+    const steerLength = Math.max(0.001, Math.hypot(bestX, bestZ));
+    enemy.moveDirection.x = bestX / steerLength;
+    enemy.moveDirection.z = bestZ / steerLength;
+    const desiredYaw = Math.atan2(enemy.moveDirection.x, enemy.moveDirection.z);
     const yawDelta = Math.atan2(Math.sin(desiredYaw - actor.group.rotation.y), Math.cos(desiredYaw - actor.group.rotation.y));
-    actor.group.rotation.y += clamp(yawDelta, -4.2 * dt, 4.2 * dt);
+    actor.group.rotation.y += clamp(yawDelta, -4.8 * dt, 4.8 * dt);
   }
 
   function getEnemyTarget(enemy) {
