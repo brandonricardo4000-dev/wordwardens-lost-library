@@ -20,5 +20,5 @@ export function cameraBoomDistance(hitDistance,baseDistance=9.6,minDistance=5.6,
 }
 
 export function cameraFollowDistance(baseDistance=9.6){
-  return baseDistance*1.25;
+  return baseDistance*1.25*1.25;
 }
