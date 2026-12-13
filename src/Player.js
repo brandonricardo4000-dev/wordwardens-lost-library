@@ -263,11 +263,11 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=5.8;controls.maxDistance=12.0;
+  controls.minDistance=2.65;controls.maxDistance=12.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
-  controls.colliderMeshes=cameraMeshes; // Keep the actual world occluders attached to the player camera.
+  // Do not use CameraControls' automatic collider dolly: it can push the camera into the avatar in narrow alleys.\n   // The player-owned raycast below performs a controlled camera boom adjustment instead.
   controls.colliderSmoothTime=.08;
   controls.mouseButtons.left=CameraControls.ACTION.ROTATE;
   controls.mouseButtons.middle=CameraControls.ACTION.DOLLY;
@@ -294,7 +294,7 @@ export class Player{
   this.cameraCheckTimer=0;
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
-  this.cameraDesiredPosition=new THREE.Vector3();
+  this.cameraDesiredPosition=new THREE.Vector3();this.cameraDistance=7.2;
   this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
@@ -456,22 +456,35 @@ export class Player{
  resolveCameraObstruction(dt){
   this.cameraCheckTimer-=dt;
   if(this.cameraCheckTimer>0)return;
-  this.cameraCheckTimer=.09;
-  // Keep the normal third-person distance. Fade only the architecture between
-  // the camera and the player, so roofs/walls never fill the screen.
-  this.cameraTarget.set(this.pos.x,this.pos.y+.92,this.pos.z);
+  this.cameraCheckTimer=.045;
+  this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
   this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-  const distance=this.cameraDirection.length();
-  if(distance<.001)return;
-  this.cameraDirection.multiplyScalar(1/distance);
+  const currentDistance=this.cameraDirection.length();
+  if(currentDistance<.001)return;
+  this.cameraDirection.multiplyScalar(1/currentDistance);
   this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
-  this.cameraRaycaster.far=distance;
+  this.cameraRaycaster.near=.18;
+  this.cameraRaycaster.far=currentDistance;
   const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
+  const nearest=hits.find(hit=>hit.object?.isMesh&&hit.object.material);
+  const obstructed=!!nearest;
+  // Pull the camera boom toward the player, but keep it behind and above the avatar.
+  // Return gradually to normal follow distance after leaving the narrow passage.
+  const desiredDistance=obstructed
+   ?THREE.MathUtils.clamp(nearest.distance-.72,2.65,7.2)
+   :7.2;
+  const blend=1-Math.exp(-(obstructed?18:5.5)*Math.max(dt,.001));
+  this.cameraDistance=THREE.MathUtils.lerp(this.cameraDistance||currentDistance,desiredDistance,blend);
+  this.cameraDesiredPosition.copy(this.cameraTarget).addScaledVector(this.cameraDirection,this.cameraDistance);
+  if(obstructed)this.cameraDesiredPosition.y+=Math.min(.65,Math.max(0,7.2-this.cameraDistance)*.14);
+  this.controls.minDistance=2.65;
+  this.controls.setPosition(this.cameraDesiredPosition.x,this.cameraDesiredPosition.y,this.cameraDesiredPosition.z,false);
+  // If geometry is still in the shortened sight line, fade only those surfaces.
+  this.cameraRaycaster.far=this.cameraDistance;
   const blocked=new Set();
-  for(const hit of hits){
+  for(const hit of this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)){
    const mesh=hit.object;
-   if(!mesh?.isMesh||!mesh.material)continue;
-   blocked.add(mesh);
+   if(mesh?.isMesh&&mesh.material)blocked.add(mesh);
   }
   for(const mesh of this.cameraOccluded){
    if(blocked.has(mesh))continue;
@@ -485,11 +498,10 @@ export class Player{
    if(!this.cameraMaterialCache.has(mesh)){
     const save=mat=>({opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,side:mat.side});
     this.cameraMaterialCache.set(mesh,Array.isArray(mesh.material)?mesh.material.map(save):save(mesh.material));
-    // Clone to avoid fading every object that shares the same material.
     mesh.material=Array.isArray(mesh.material)?mesh.material.map(mat=>mat.clone()):mesh.material.clone();
    }
    const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-   for(const mat of mats){mat.transparent=true;mat.opacity=.14;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
+   for(const mat of mats){mat.transparent=true;mat.opacity=.12;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
   }
   this.cameraOccluded=blocked;
  }
