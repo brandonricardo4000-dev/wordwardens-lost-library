@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
-import {GUARDIANS,FINAL_TRIAL,GUARDIAN_QUESTION_POOLS} from './Quest.js';
+import {GUARDIANS,FINAL_TRIAL,buildGuardianEncounter} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
 import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
@@ -127,7 +127,27 @@ function interact(id){
   return;
  }
  const g=GUARDIANS.find(x=>x.id===id);
- if(g){if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}const pool=GUARDIAN_QUESTION_POOLS[id]||[];const challenge=pool.length?{...g,type:'review',questions:[...pool].sort(()=>Math.random()-.5).slice(0,3),story:g.story+' Answer three questions from Scripture to restore this Echo Seal.',prompt:'Show what you understand from the biblical witness.'}:g;openPuzzle(challenge,()=>{state.recovered[id]=true;state.defeated[id]=true;state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});state.xp+=60;gameplay?.grantReward('guardian',id);save();const enemy=actors[id];enemy?.play('death',true);if(player.actor)player.actor.play('idle');guardianAuras[id]?.fadeOut();delete guardianAuras[id];particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:34,speed:2.4,life:.85}));setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);pendingSolved=null;setObjective();updateVitals();});return;}
+ if(g){
+  if(state.recovered[id]){UI.toast('This seal fragment is already in your satchel. Return it to the Waystone.');return;}
+  const history=state.encounterHistory?.[id]||[];
+  const level=getLevelInfo(state.xp).level;
+  const challenge=buildGuardianEncounter(id,level,history)||g;
+  if(challenge.questions?.length){
+   state.encounterHistory||={};state.encounterHistory[id]=[...history,...challenge.questions.map(q=>q.id)].slice(-12);save();
+  }
+  openPuzzle(challenge,()=>{
+   state.recovered[id]=true;state.defeated[id]=true;
+   state.codex.push({verse:g.verse,ref:g.ref,lesson:g.lesson});
+   state.xp+=60;gameplay?.grantReward('guardian',id);save();
+   const enemy=actors[id];
+   // The guardian is overcome through understanding; no physical attack or death animation.
+   enemy?.play('idle',true);if(player.actor)player.actor.play('idle');
+   guardianAuras[id]?.fadeOut();delete guardianAuras[id];
+   particles.push(spawnBurst(scene,new THREE.Vector3(g.x,1.25,g.z),g.color,{count:48,speed:2.0,life:1.15}));
+   setTimeout(()=>{if(enemy)enemy.group.visible=false;},1800);
+   pendingSolved=null;setObjective();updateVitals();
+  });return;
+ }
  const clue=world.markers.find(x=>x.id===id);
  if(clue?.coopStation){multiplayer.activateStation(clue.coopStation,clue.plate);return;}
  if(clue){
@@ -208,21 +228,30 @@ function frame(now){
  const frameTime=Math.max(.001,(now-last)/1000||.016);
  const dt=Math.min(.04,frameTime);last=now;clock+=dt;
  adaptRenderResolution(frameTime);
- if(!paused&&player){player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();targetTimer-=dt;if(targetTimer<=0){targetTimer=.12;currentTarget=nearestTarget();if(currentTarget){
-   showInteraction(currentTarget);
-   const guardian=GUARDIANS.find(g=>g.id===currentTarget.id);
-   if(guardian){
-    const enemy=actors[guardian.id];
-    const enemyPosition=enemy?.group.position||guardian;
-    const encounterDistance=dist(player.position,enemyPosition);
-    if(encounterDistance>8)guardianAutoEngaged.delete(guardian.id);
-    else if(encounterDistance<=5.45&&!guardianAutoEngaged.has(guardian.id)&&!modalOpen){
-     guardianAutoEngaged.add(guardian.id);
-     UI.toast(guardian.name+' has reached you. Your Scripture trial begins.');
-     interact(guardian.id);
+ if(!paused&&player){
+  player.update(dt);gameplay?.update(dt,clock);multiplayer.update(dt,player.position,player.actor?.group.rotation.y||0);updateCitizens(dt);updateArea();
+  targetTimer-=dt;
+  if(targetTimer<=0){
+   targetTimer=.12;
+   // Re-arm a guardian only after the player deliberately leaves its encounter area.
+   for(const g of GUARDIANS){const actor=actors[g.id];if(!actor||state.recovered[g.id])continue;if(dist(player.position,actor.group.position)>10)guardianAutoEngaged.delete(g.id);}
+   currentTarget=nearestTarget();
+   const approaching=GUARDIANS
+    .filter(g=>!state.recovered[g.id]&&actors[g.id]?.group.visible)
+    .map(g=>({guardian:g,actor:actors[g.id],distance:dist(player.position,actors[g.id].group.position)}))
+    .filter(item=>item.distance<=6.4)
+    .sort((a,b)=>a.distance-b.distance)[0];
+   if(approaching){
+    const target={id:approaching.guardian.id,label:'Begin Scripture challenge with '+approaching.guardian.name,x:approaching.actor.group.position.x,z:approaching.actor.group.position.z,d:approaching.distance};
+    currentTarget=target;showInteraction(target);
+    if(!guardianAutoEngaged.has(approaching.guardian.id)&&!modalOpen){
+     guardianAutoEngaged.add(approaching.guardian.id);
+     UI.toast(approaching.guardian.name+' has reached you. Your Scripture trial begins.');
+     interact(approaching.guardian.id);
     }
-   }
-  }else hideInteraction();}}
+   }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
+  }
+ }
  world.update(dt,clock,player?.position);
  for(const id in guardianAuras)guardianAuras[id]?.update(dt,clock);
  for(let i=particles.length-1;i>=0;i--){if(!particles[i](dt))particles.splice(i,1);}
