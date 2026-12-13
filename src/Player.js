@@ -456,31 +456,62 @@ export class Player{
  resolveCameraObstruction(dt){
   this.cameraCheckTimer-=dt;
   if(this.cameraCheckTimer>0)return;
-  this.cameraCheckTimer=.045;
+  this.cameraCheckTimer=.035;
   this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
-  this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-  const currentDistance=this.cameraDirection.length();
+  const currentOffset=this.camera.position.clone().sub(this.cameraTarget);
+  const currentDistance=currentOffset.length();
   if(currentDistance<.001)return;
-  this.cameraDirection.multiplyScalar(1/currentDistance);
-  this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
-  this.cameraRaycaster.near=.18;
-  this.cameraRaycaster.far=currentDistance;
-  const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
-  const nearest=hits.find(hit=>hit.object?.isMesh&&hit.object.material);
-  const obstructed=!!nearest;
-  // Pull the camera boom toward the player, but keep it behind and above the avatar.
-  // Return gradually to normal follow distance after leaving the narrow passage.
-  const desiredDistance=obstructed
-   ?THREE.MathUtils.clamp(nearest.distance-.72,2.65,7.2)
-   :7.2;
-  const blend=1-Math.exp(-(obstructed?18:5.5)*Math.max(dt,.001));
-  this.cameraDistance=THREE.MathUtils.lerp(this.cameraDistance||currentDistance,desiredDistance,blend);
-  this.cameraDesiredPosition.copy(this.cameraTarget).addScaledVector(this.cameraDirection,this.cameraDistance);
-  if(obstructed)this.cameraDesiredPosition.y+=Math.min(.65,Math.max(0,7.2-this.cameraDistance)*.14);
+  currentOffset.multiplyScalar(1/currentDistance);
+
+  // Test a small camera boom fan instead of one centre ray. This lets the camera
+  // choose a shoulder-side view in alleys while still detecting roofs and walls.
+  const right=new THREE.Vector3(-currentOffset.z,0,currentOffset.x);
+  if(right.lengthSq()>.001)right.normalize();else right.set(1,0,0);
+  const offsets=[0,.72,-.72,1.25,-1.25];
+  let best=null;
+  for(const lateral of offsets){
+   const candidate=this.cameraTarget.clone()
+    .addScaledVector(currentOffset,7.2)
+    .addScaledVector(right,lateral);
+   const rayVector=candidate.clone().sub(this.cameraTarget);
+   const rayLength=rayVector.length();
+   rayVector.normalize();
+   this.cameraRaycaster.set(this.cameraTarget,rayVector);
+   this.cameraRaycaster.near=.2;
+   this.cameraRaycaster.far=rayLength;
+   const hits=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true);
+   const hit=hits.find(item=>item.object?.isMesh&&item.object.material);
+   const clearance=hit?Math.max(0,hit.distance-.78):rayLength;
+   // Prefer a clear view, then the central camera, then the smaller shoulder shift.
+   const score=clearance-Math.abs(lateral)*.22;
+   if(!best||score>best.score)best={score,lateral,clearance,hit,rayVector:rayVector.clone()};
+  }
+
+  const obstructed=!!best?.hit;
+  const targetDistance=THREE.MathUtils.clamp(best?.clearance??7.2,2.65,7.2);
+  const blend=1-Math.exp(-(obstructed?15:4.8)*Math.max(dt,.001));
+  this.cameraDistance=THREE.MathUtils.lerp(this.cameraDistance||currentDistance,targetDistance,blend);
+  this.cameraDesiredPosition.copy(this.cameraTarget)
+   .addScaledVector(best.rayVector,this.cameraDistance)
+   .addScaledVector(right,best.lateral);
+  if(obstructed)this.cameraDesiredPosition.y+=Math.min(.48,Math.max(0,7.2-this.cameraDistance)*.11);
+
+  // If a wall is closer than the safe camera boom, keep the camera at its
+  // minimum distance and fade the exact intersecting surface instead of
+  // forcing the lens through the wall or into the player's body.
   this.controls.minDistance=2.65;
-  this.controls.setPosition(this.cameraDesiredPosition.x,this.cameraDesiredPosition.y,this.cameraDesiredPosition.z,false);
-  // If geometry is still in the shortened sight line, fade only those surfaces.
-  this.cameraRaycaster.far=this.cameraDistance;
+  this.controls.setPosition(
+   this.cameraDesiredPosition.x,this.cameraDesiredPosition.y,this.cameraDesiredPosition.z,false
+  );
+
+  const finalOffset=this.camera.position.clone().sub(this.cameraTarget);
+  const finalDistance=finalOffset.length();
+  if(finalDistance>.001){
+   finalOffset.multiplyScalar(1/finalDistance);
+   this.cameraRaycaster.set(this.cameraTarget,finalOffset);
+   this.cameraRaycaster.near=.18;
+   this.cameraRaycaster.far=finalDistance;
+  }
   const blocked=new Set();
   for(const hit of this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)){
    const mesh=hit.object;
@@ -489,9 +520,17 @@ export class Player{
   for(const mesh of this.cameraOccluded){
    if(blocked.has(mesh))continue;
    const cached=this.cameraMaterialCache.get(mesh);
-   if(cached){
-    if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>{const old=cached[i];if(old){mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;}});
-    else{mesh.material.opacity=cached.opacity;mesh.material.transparent=cached.transparent;mesh.material.depthWrite=cached.depthWrite;mesh.material.side=cached.side;mesh.material.needsUpdate=true;}
+   if(!cached)continue;
+   if(Array.isArray(mesh.material)){
+    mesh.material.forEach((mat,i)=>{
+     const old=cached[i];if(!old)return;
+     mat.opacity=old.opacity;mat.transparent=old.transparent;
+     mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;
+    });
+   }else{
+    mesh.material.opacity=cached.opacity;mesh.material.transparent=cached.transparent;
+    mesh.material.depthWrite=cached.depthWrite;mesh.material.side=cached.side;
+    mesh.material.needsUpdate=true;
    }
   }
   for(const mesh of blocked){
@@ -500,8 +539,11 @@ export class Player{
     this.cameraMaterialCache.set(mesh,Array.isArray(mesh.material)?mesh.material.map(save):save(mesh.material));
     mesh.material=Array.isArray(mesh.material)?mesh.material.map(mat=>mat.clone()):mesh.material.clone();
    }
-   const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-   for(const mat of mats){mat.transparent=true;mat.opacity=.12;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
+   const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+   for(const mat of materials){
+    mat.transparent=true;mat.opacity=.14;mat.depthWrite=false;
+    mat.side=THREE.DoubleSide;mat.needsUpdate=true;
+   }
   }
   this.cameraOccluded=blocked;
  }
