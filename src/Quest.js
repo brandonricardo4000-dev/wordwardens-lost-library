@@ -7,7 +7,7 @@ export const GUARDIANS=[
  {id:'despair',name:'THE ASHEN SCRIBE',lie:'DESPAIR',model:'despair',x:-49,z:36,color:'#8fb6ce',kicker:'TRIAL OF HOPE',story:'The Scribe waits among the monastery’s silent cloisters. A tablet speaks of God’s presence in the darkest valley. Complete the line the Scribe has tried to erase.',type:'fill',prompt:'Complete the Scripture: “Yea, though I walk through the valley of the shadow of death, I will fear no ____.”',choices:['evil','night','enemy','sorrow'],answer:'evil',hint:'The missing word follows the word “no” and appears in Psalm 23:4.',verse:'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me.',ref:'PSALM 23:4 · KJV',lesson:'The promise is not that the valley disappears. It is that the Shepherd is present within it.'}
 ];
 export const FINAL_TRIAL={
- id:'hollow',name:'THE HOLLOW KING',kicker:'THE LAST ECHO',story:'The Hollow King raises his blade. Four seals glow behind you, but he knows the verses you learned. Recall the Word—not merely to win, but to understand what it means.',type:'review',prompt:'The last trial revisits the truths you recovered. Three answers must be right.',questions:[
+ id:'hollow',name:'THE HOLLOW KING',kicker:'THE LAST ECHO',story:'The Hollow King gathers the four falsehoods into one final claim. He does not challenge your strength, but your understanding. Bring together Scripture, evidence, context and the hope you have learned across the valley.',type:'review',prompt:'The last trial revisits the truths you recovered. Three answers must be right.',questions:[
   {q:'Which gift stands opposite the spirit of fear?',choices:['Power, love and a sound mind','Fame, wealth and strength','Silence, anger and pride'],answer:'Power, love and a sound mind'},
   {q:'What does 1 John 4:1 tell believers to do?',choices:['Test the spirits','Trust every voice','Avoid all questions'],answer:'Test the spirits'},
   {q:'What does the Shepherd promise in Psalm 23:4?',choices:['His presence in the valley','A life without valleys','A path without difficulty'],answer:'His presence in the valley'}
@@ -82,5 +82,32 @@ export function buildGuardianEncounter(guardianId, playerLevel = 1, usedIds = []
     prompt: 'Complete each stage. Correct answers reveal explanations before the next challenge.',
     questions: shuffled(selected),
     encounterCount: count
+  };
+}
+
+/** A final mixed-format synthesis trial drawn from all four guardian banks. */
+export function buildFinalEncounter(playerLevel = 10, usedIds = []) {
+  const recent = new Set(usedIds.slice(-32));
+  const all = Object.values(GUARDIAN_ENCOUNTERS).flat();
+  let available = all.filter(item => !recent.has(item.id));
+  if (available.length < 5) available = all;
+  const requiredKinds = ['choice','sequence','match','evidence','scenario'];
+  const selected = [];
+  for (const kind of requiredKinds) {
+    const choices = available.filter(item => item.kind === kind && !selected.some(s => s.id === item.id));
+    if (choices.length) selected.push(choices[Math.floor(Math.random() * choices.length)]);
+  }
+  for (const item of [...available].sort(() => Math.random() - .5)) {
+    if (selected.length >= 5) break;
+    if (!selected.some(s => s.id === item.id)) selected.push(item);
+  }
+  return {
+    ...FINAL_TRIAL,
+    type: 'encounter',
+    kicker: 'THE LAST ECHO · SYNTHESIS TRIAL',
+    story: FINAL_TRIAL.story,
+    prompt: 'Five stages. Bring together what you have learned and support each answer with Scripture.',
+    questions: selected.slice(0,5),
+    encounterCount: Math.min(5,selected.length)
   };
 }
