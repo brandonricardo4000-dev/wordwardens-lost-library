@@ -27,6 +27,9 @@ jobs:
       - name: Build browser game
         run: npm run build
 
+      - name: Validate Scripture encounter bank and 28-belief curriculum
+        run: npm run test:content
+
       - name: Install multiplayer server dependencies
         run: npm --prefix multiplayer-server install --no-audit --no-fund
 
