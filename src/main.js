@@ -290,12 +290,16 @@ function frame(now){
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(qualityPixelRatio);composer.setPixelRatio?.(qualityPixelRatio);renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);}
 window.addEventListener('resize',resize);
 async function init(){
+ let bootStage='opening the valley';
  try{
+  bootStage='opening the valley';
   $('loadText').textContent='Opening the valley…';await world.load();
   $('loadFill').style.width='60%';
+  bootStage='loading character models';
   $('loadText').textContent='Calling the guardians…';
   const [heroG,elderG,miraG,fearG,deceitG,prideG,despairG]=await Promise.all(['hero','elder','mira','fear','deceit','pride','despair'].map(k=>world.loadCharacter(k)));
   $('loadFill').style.width='82%';
+  bootStage='placing valley characters';
   elderActor=world.spawnCharacter(elderG);elderActor.group.position.set(-1,0,9);elderActor.group.rotation.y=Math.PI;
   miraActor=world.spawnCharacter(miraG);miraActor.group.position.set(63,0,-8);miraActor.group.visible=state.bossDefeated&&!state.rescued;
   const dressCitizen=(actor,tint)=>{
@@ -312,19 +316,28 @@ async function init(){
    {id:'town-scribe',name:'Eliab the Archivist',role:'KEEPER OF THE READING STAND',actor:scribe,talks:0,
     path:[{x:2.2,z:7.6},{x:3.6,z:8.8},{x:2.7,z:10.1},{x:2.2,z:7.6}],pathIndex:0,intro:'The archive is open to any traveller willing to study carefully. Begin with the passage itself. Ask who is speaking, what problem is being addressed and how the words fit the larger story. The Scriptorium holds a record for those who investigate.',followup:'A verse removed from its context can be made to say almost anything. Read the surrounding passage before drawing a conclusion.'}
   ];
+  bootStage='initialising player physics and camera';
   player=await Player.create(scene,camera,renderer,world);const hero=world.spawnCharacter(heroG);player.setActor(hero);multiplayer.setAvatarTemplate(heroG);
   player.onJump=()=>Audio.sfx.jump();
   player.onLand=()=>{Audio.sfx.land();particles.push(spawnBurst(scene,player.position.clone().add(new THREE.Vector3(0,.04,0)),0xd8c9a2,{count:14,speed:1.05,life:.42,size:.065,gravity:.55}));};
   const models={fear:fearG,deceit:deceitG,pride:prideG,despair:despairG};
   for(const g of GUARDIANS){const actor=world.spawnCharacter(models[g.id]);actor.group.position.set(g.x,0,g.z);actor.group.rotation.y=Math.atan2(player.position.x-g.x,player.position.z-g.z);if(state.recovered[g.id])actor.group.visible=false;else guardianAuras[g.id]=addGuardianAura(scene,g.x,g.z,g.color);actors[g.id]=actor;enemyActors.push(actor);}
   bossActor=world.spawnCharacter(despairG);bossActor.group.position.set(54,0,-8);bossActor.group.scale.multiplyScalar(1.25);bossActor.group.visible=Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated;
+  bootStage='initialising Scripture guardians';
   gameplay=createGameplayV8({scene,player,state,enemies:[...GUARDIANS.map(definition=>({definition,actor:actors[definition.id]})),{definition:{id:'hollow',name:'THE HOLLOW KING',x:54,z:-8},actor:bossActor}],world,save,updateVitals,toast:UI.toast,multiplayer,isPlaying:()=>started&&!paused,setPaused:value=>{paused=value;modalOpen=value;},lowPower:renderProfile.constrained});
   if(state.bossDefeated&&!state.rescued)miraActor.group.visible=true;
   GUARDIANS.forEach((g,i)=>{if(state.restored[g.id]){world.waystone.shards[i].material.opacity=.96;world.waystone.shards[i].material.emissiveIntensity=1.2;}});
   if(Object.keys(state.restored).filter(k=>state.restored[k]).length){hemi.intensity=2.05;sun.intensity=2.3;}
+  bootStage='preparing the playable interface';
   updateVitals();setObjective();updateMap();
   $('loadFill').style.width='100%';$('loadText').textContent='The valley is ready.';setTimeout(()=>{$('loading').classList.add('done');},500);
- }catch(e){console.error(e);$('loadText').textContent='The world could not load. Refresh to try again.';$('assetStatus').textContent='Asset loading failed: '+e.message;}
+ }catch(e){
+  console.error('[Wordwardens startup failure]',bootStage,e);
+  $('loadText').textContent='STARTUP FAILED · '+bootStage;
+  $('assetStatus').textContent='Startup failed at '+bootStage+': '+(e?.message||String(e));
+  const diagnostic=$('loadError');
+  if(diagnostic){diagnostic.textContent=(e?.stack||e?.message||String(e)).slice(0,1800);diagnostic.hidden=false;}
+ }
 }
 
 function setCoopStatus(message){$('coopStatus').textContent=message;}
