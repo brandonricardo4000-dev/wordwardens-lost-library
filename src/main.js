@@ -250,6 +250,7 @@ function frame(now){
    targetTimer=.12;
    // Re-arm a guardian only after the player deliberately leaves its encounter area.
    for(const g of GUARDIANS){const actor=actors[g.id];if(!actor||state.recovered[g.id])continue;if(dist(player.position,actor.group.position)>10)guardianAutoEngaged.delete(g.id);}
+   if(bossActor&&dist(player.position,bossActor.group.position)>10)guardianAutoEngaged.delete('hollow');
    currentTarget=nearestTarget();
    const approaching=GUARDIANS
     .filter(g=>!state.recovered[g.id]&&actors[g.id]?.group.visible)
@@ -264,7 +265,15 @@ function frame(now){
      UI.toast(approaching.guardian.name+' has reached you. Your Scripture trial begins.');
      interact(approaching.guardian.id);
     }
-   }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
+   }else{
+    const sealsRestored=Object.keys(state.restored).filter(k=>state.restored[k]).length===4;
+    const bossDistance=bossActor?dist(player.position,bossActor.group.position):Infinity;
+    if(sealsRestored&&!state.bossDefeated&&bossActor?.group.visible&&bossDistance<=6.4){
+     currentTarget={id:'boss',label:'Begin the Hollow King’s final Scripture trial',x:bossActor.group.position.x,z:bossActor.group.position.z,d:bossDistance};
+     showInteraction(currentTarget);
+     if(!guardianAutoEngaged.has('hollow')&&!modalOpen){guardianAutoEngaged.add('hollow');UI.toast('The Hollow King presents his final claim. Test it with Scripture.');interact('boss');}
+    }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
+   }
   }
  }
  world.update(dt,clock,player?.position);
