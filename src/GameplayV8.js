@@ -365,6 +365,24 @@ export function createGameplayV8(options) {
     save();
   }
 
+  function createStatus() {
+    const hud = document.getElementById('hud');
+    if (!hud) throw new Error('Gameplay HUD is missing; cannot create guardian status display.');
+    let element = document.getElementById('v8EnemyStatus');
+    if (!element) {
+      element = document.createElement('div');
+      element.id = 'v8EnemyStatus';
+      element.className = 'v8-enemy-status';
+      element.setAttribute('role', 'status');
+      element.setAttribute('aria-live', 'polite');
+      element.setAttribute('aria-atomic', 'true');
+      element.textContent = 'The valley is watchful.';
+      hud.appendChild(element);
+    }
+    status = element;
+    return element;
+  }
+
   function renderEnemyStatus(enemy) {
     if (!status) return;
     const labels = {
