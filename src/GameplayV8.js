@@ -90,7 +90,7 @@ export function createGameplayV8(options) {
       patrolTarget: { x: base.x, z: base.z }, patrolTimer: 0, steerTimer: 0, moveDirection: { x: 0, z: 0 }, networkTarget: { x: base.x, z: base.z, rotationY: 0 },
       lastSeen: null, attackWindup: 0, defenceTimer: 0, phase: 1, defeated: alreadyCompleted, alertShown: false,
       alertTimer: 0, surgeTime: 0, surgeCooldown: 2.4 + Math.random() * 2.2,
-      orbitAngle: Math.random() * Math.PI * 2, orbitDirection: Math.random() < 0.5 ? -1 : 1,
+      orbitDirection: Math.random() < 0.5 ? -1 : 1, stanceAngle: null, stanceTimer: 0,
       desired: new THREE.Vector3(), velocity: new THREE.Vector3(), lastDistance: Infinity
     };
   });
@@ -371,25 +371,12 @@ export function createGameplayV8(options) {
       surging: 'RUSHING IN',
       approaching: 'CLOSING THE DISTANCE',
       pressing: 'PRESSING YOUR POSITION',
-      circling: 'CIRCLING · STAY ALERT',
+      repositioning: 'REPOSITIONING · TRIAL READY',
       'challenge-ready': 'SCRIPTURE TRIAL WITHIN REACH',
       watchful: 'WATCHING'
     };
     status.dataset.state = enemy.state || 'watchful';
     status.textContent = enemy.definition.name + ' · ' + (labels[enemy.state] || 'SCRIPTURE TRIAL') + ' · ' + enemy.tier.label;
-  }
-
-  function hasLineOfSight(from, to) {
-    const dx = to.x - from.x, dz = to.z - from.z;
-    for (const obstacle of world.collisionVolumes || []) {
-      if ((obstacle.hy || 0) < 0.75) continue;
-      const steps = Math.max(3, Math.ceil(Math.hypot(dx, dz) / 2.2));
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps, x = from.x + dx * t, z = from.z + dz * t;
-        if (Math.abs(x - obstacle.x) < (obstacle.hx || 0.5) + 0.12 && Math.abs(z - obstacle.z) < (obstacle.hz || 0.5) + 0.12) return false;
-      }
-    }
-    return true;
   }
 
   function steer(enemy, dt, target = player.position) {
@@ -398,41 +385,50 @@ export function createGameplayV8(options) {
     const length = Math.max(0.001, Math.hypot(dx, dz));
     const desiredX = dx / length, desiredZ = dz / length;
     const obstacles = world.collisionVolumes || [];
-    // Probe several nearby headings. Choose the clearest direction that still
-    // makes progress toward the target; this is more stable than pushing
-    // directly into a wall and hoping repulsion eventually frees the guardian.
+    // Score candidate headings against rotated obstacle footprints so diagonal
+    // walls are not treated as if they were axis-aligned.
     const offsets = [0, -0.42, 0.42, -0.82, 0.82, -1.2, 1.2, -1.72, 1.72, Math.PI];
     let bestX = desiredX, bestZ = desiredZ, bestScore = -Infinity;
     for (const angle of offsets) {
       const c = Math.cos(angle), s = Math.sin(angle);
       const sx = desiredX * c - desiredZ * s;
       const sz = desiredX * s + desiredZ * c;
-      let clearance = 1;
+      let collisionCost = 0;
       for (const obstacle of obstacles) {
         if ((obstacle.hy || 0) < 0.25) continue;
-        const rx = (obstacle.hx || 0.5) + 0.72;
-        const rz = (obstacle.hz || 0.5) + 0.72;
-        // Sample the proposed path at increasing distances to avoid selecting
-        // a direction that is clear for one step but immediately blocked.
-        for (const sample of [0.65, 1.25, 1.9]) {
-          const x = p.x + sx * sample, z = p.z + sz * sample;
-          const nx = Math.abs(x - obstacle.x) / rx;
-          const nz = Math.abs(z - obstacle.z) / rz;
-          if (nx < 1 && nz < 1) clearance -= (1 - Math.max(nx, nz)) * (sample < 1 ? 2.4 : 1.25);
+        const rotation = Number(obstacle.rotationY) || 0;
+        const cos = Math.cos(rotation), sin = Math.sin(rotation);
+        const rx = (obstacle.hx || 0.5) + 0.58;
+        const rz = (obstacle.hz || 0.5) + 0.58;
+        for (const sample of [0.55, 1.1, 1.75]) {
+          const worldX = p.x + sx * sample - obstacle.x;
+          const worldZ = p.z + sz * sample - obstacle.z;
+          const localX = cos * worldX - sin * worldZ;
+          const localZ = sin * worldX + cos * worldZ;
+          const nx = Math.abs(localX) / rx, nz = Math.abs(localZ) / rz;
+          if (nx < 1 && nz < 1) {
+            const penetration = 1 - Math.max(nx, nz);
+            collisionCost += penetration * (sample < 0.7 ? 5.2 : sample < 1.3 ? 3.6 : 2.2);
+          }
         }
       }
       const progress = sx * desiredX + sz * desiredZ;
-      const score = progress * 1.8 + clearance;
+      const score = progress * 2.3 - collisionCost;
       if (score > bestScore) { bestScore = score; bestX = sx; bestZ = sz; }
     }
     const steerLength = Math.max(0.001, Math.hypot(bestX, bestZ));
-    enemy.moveDirection.x = bestX / steerLength;
-    enemy.moveDirection.z = bestZ / steerLength;
+    const nextX = bestX / steerLength, nextZ = bestZ / steerLength;
+    // Ease heading changes instead of snapping the guardian's path every frame.
+    const blend = 1 - Math.exp(-6 * Math.max(0, dt));
+    enemy.moveDirection.x += (nextX - enemy.moveDirection.x) * blend;
+    enemy.moveDirection.z += (nextZ - enemy.moveDirection.z) * blend;
+    const directionLength = Math.max(0.001, Math.hypot(enemy.moveDirection.x, enemy.moveDirection.z));
+    enemy.moveDirection.x /= directionLength;
+    enemy.moveDirection.z /= directionLength;
     const desiredYaw = Math.atan2(enemy.moveDirection.x, enemy.moveDirection.z);
     const yawDelta = Math.atan2(Math.sin(desiredYaw - actor.group.rotation.y), Math.cos(desiredYaw - actor.group.rotation.y));
     actor.group.rotation.y += clamp(yawDelta, -4.8 * dt, 4.8 * dt);
   }
-
   function getEnemyTarget(enemy) {
     if (multiplayer?.active) {
       const candidates = (multiplayer.snapshot.players || []).filter(item => item.connected);
@@ -446,128 +442,6 @@ export function createGameplayV8(options) {
     return { position: player.position, id: multiplayer?.room?.sessionId || '' };
   }
 
-  function updateEnemy(enemy, dt, now) {
-    updateKnowledgeGuardian(enemy, dt); return;
-    const actor = enemy.actor, p = actor.group.position, combatTarget = getEnemyTarget(enemy), playerPos = combatTarget.position;
-    if (!actor.group.visible || enemy.defeated) return;
-    enemy.cooldown = Math.max(0, enemy.cooldown - dt);
-    enemy.defenceTimer = Math.max(0, enemy.defenceTimer - dt);
-    enemy.steerTimer -= dt;
-    enemy.think -= dt;
-    const d = distance(p, playerPos);
-    if (enemy.definition.id === 'hollow') {
-      const phase = enemy.hp / Math.max(1, enemy.maxHp) <= 0.3 ? 3 : enemy.hp / Math.max(1, enemy.maxHp) <= 0.65 ? 2 : 1;
-      if (phase !== enemy.phase) {
-        enemy.phase = phase;
-        enemy.tier.speed = REGION_TIERS[5].speed * (phase === 3 ? 1.2 : phase === 2 ? 1.08 : 1);
-        enemy.tier.damage = REGION_TIERS[5].damage * (phase === 3 ? 1.22 : phase === 2 ? 1.1 : 1);
-        enemy.tier.cooldown = REGION_TIERS[5].cooldown * (phase === 3 ? 0.78 : phase === 2 ? 0.9 : 1);
-        enemy.range = phase === 3 ? 7 : phase === 2 ? 6 : 5;
-        toast('The Hollow King enters phase ' + phase + '. Watch his movements.');
-      }
-    }
-    if (enemy.think <= 0 && enemy.defenceTimer <= 0) {
-      enemy.think = lowPower ? 0.22 : 0.14;
-      const allyAlert = enemyRuntime.some(ally => ally !== enemy && !ally.defeated && ally.actor.group.visible && ['alert','pursuit','engagement'].includes(ally.state) && distance(p, ally.actor.group.position) < 22);
-      if (d <= enemy.tier.detection && hasLineOfSight(p, playerPos)) {
-        enemy.lastSeen = { x: playerPos.x, z: playerPos.z };
-        if (enemy.state === 'idle') enemy.state = 'alert';
-        else if (d > 2.5) enemy.state = 'pursuit';
-        else enemy.state = 'engagement';
-      } else if (enemy.lastSeen) enemy.state = 'search';
-      else if (allyAlert && d <= enemy.tier.detection * 1.35) { enemy.state = 'alert'; enemy.lastSeen = { x: playerPos.x, z: playerPos.z }; }
-      else enemy.state = 'idle';
-      if (enemy.state === 'alert' && !enemy.alertShown) {
-        enemy.alertShown = true;
-        toast(enemy.definition.name + ' has noticed you.');
-      }
-    }
-    if (enemy.defenceTimer > 0) {
-      enemy.state = 'defence';
-      const sideX = -(playerPos.z - p.z) / Math.max(0.01, d);
-      const sideZ = (playerPos.x - p.x) / Math.max(0.01, d);
-      p.x += sideX * enemy.tier.speed * 0.42 * dt;
-      p.z += sideZ * enemy.tier.speed * 0.42 * dt;
-      actor.setLocomotion(enemy.tier.speed * 0.42, { grounded: true, dt });
-    } else if (enemy.state === 'pursuit' || enemy.state === 'alert' || enemy.state === 'search') {
-      const goal = enemy.state === 'search' && enemy.lastSeen ? enemy.lastSeen : playerPos;
-      if (enemy.state === 'search' && distance(p, goal) < 1.3) { enemy.lastSeen = null; enemy.state = 'return'; }
-      else {
-        if (enemy.steerTimer <= 0) { enemy.steerTimer = lowPower ? 0.24 : 0.14; steer(enemy, enemy.steerTimer, goal); }
-        const speed = enemy.tier.speed * (enemy.definition.id === 'hollow' ? 0.88 : 1);
-        const stopDistance = enemy.state === 'search' ? 1.1 : enemy.range;
-        const remaining = distance(p, goal);
-        const move = Math.min(Math.max(0, remaining - stopDistance), speed * dt);
-        p.x += enemy.moveDirection.x * move; p.z += enemy.moveDirection.z * move;
-        actor.setLocomotion(move / Math.max(dt, 0.001), { grounded: true, sprinting: speed > 2.6, dt });
-      }
-    } else if (enemy.state === 'return') {
-      const home = enemy.definition;
-      const dHome = distance(p, home);
-      if (dHome > 0.8) {
-        const away = { x: home.x, z: home.z };
-        const dx = away.x - p.x, dz = away.z - p.z, len = Math.max(0.001, Math.hypot(dx, dz));
-        const yaw = Math.atan2(dx, dz);
-        actor.group.rotation.y += clamp(Math.atan2(Math.sin(yaw - actor.group.rotation.y), Math.cos(yaw - actor.group.rotation.y)), -3.6 * dt, 3.6 * dt);
-        p.x += dx / len * Math.min(dHome, enemy.tier.speed * dt);
-        p.z += dz / len * Math.min(dHome, enemy.tier.speed * dt);
-        actor.setLocomotion(enemy.tier.speed * 0.7, { grounded: true, dt });
-      } else { enemy.state = 'idle'; enemy.alertShown = false; actor.setLocomotion(0, { grounded: true, dt }); }
-    } else if (enemy.state === 'idle') {
-      enemy.patrolTimer -= dt;
-      if (enemy.patrolTimer <= 0 || distance(p, enemy.patrolTarget) < 0.35) {
-        const angle = Math.random() * Math.PI * 2, radius = 1.1 + Math.random() * 2.1;
-        enemy.patrolTarget = { x: enemy.definition.x + Math.cos(angle) * radius, z: enemy.definition.z + Math.sin(angle) * radius };
-        enemy.patrolTimer = 2.2 + Math.random() * 2.2;
-      }
-      const dx = enemy.patrolTarget.x - p.x, dz = enemy.patrolTarget.z - p.z, patrolDistance = Math.max(0.001, Math.hypot(dx, dz));
-      if (patrolDistance > 0.35) {
-        const yaw = Math.atan2(dx, dz);
-        const delta = Math.atan2(Math.sin(yaw - actor.group.rotation.y), Math.cos(yaw - actor.group.rotation.y));
-        actor.group.rotation.y += clamp(delta, -3.2 * dt, 3.2 * dt);
-        const speed = 0.72;
-        p.x += dx / patrolDistance * Math.min(patrolDistance, speed * dt);
-        p.z += dz / patrolDistance * Math.min(patrolDistance, speed * dt);
-        actor.setLocomotion(speed, { grounded: true, turn: clamp(delta / Math.max(0.01, 3.2 * dt), -1, 1), dt });
-      } else actor.setLocomotion(0, { grounded: true, dt });
-    }
-
-    if (d <= enemy.range + 0.35 && enemy.cooldown <= 0 && !enemy.defeated && hasLineOfSight(p, playerPos)) {
-      enemy.attackWindup += dt;
-      if (enemy.attackWindup >= 0.38) {
-        enemy.attackWindup = 0;
-        enemy.cooldown = enemy.tier.cooldown;
-        actor.play('attack', true);
-        const damage = Math.max(2, Math.round((enemy.definition.id === 'hollow' ? 13 : 7) * enemy.tier.damage - totalStats().defence * 0.35));
-        if (multiplayer?.active) {
-          multiplayer.enemyStrike(enemy.definition.id, combatTarget.id);
-          return;
-        }
-        const shielded = shieldTime > 0 ? damage * 0.55 : 0;
-        const armoured = armourTime > 0 ? damage * 0.45 : 0;
-        state.hp = Math.max(0, state.hp - Math.max(1, damage - shielded - armoured));
-        updateVitals();
-        if (state.hp <= 0) {
-          state.hp = 100;
-          player.resetPosition();
-          toast('You were overcome. Regroup, review your equipment and try again.');
-        } else toast(enemy.definition.name + ' strikes · ' + damage + ' damage.');
-        save();
-      }
-    } else enemy.attackWindup = 0;
-  }
-
-  function createStatus() {
-    status = document.createElement('div');
-    status.className = 'v8-enemy-status';
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
-    status.setAttribute('aria-atomic', 'true');
-    status.textContent = 'Guardians await your knowledge. Approach to begin a Scripture trial.';
-    document.querySelector('.hud')?.append(status);
-  }
-
-  // Scripture guardians actively approach the learner, then stop at a respectful challenge distance. No physical damage or weapon combat.
   // Guardians pursue the learner through the authored collision field, then hold
   // a respectful distance for a non-violent Scripture encounter.
   function updateKnowledgeGuardian(enemy, dt) {
@@ -600,8 +474,30 @@ export function createGameplayV8(options) {
     if (d > detection) {
       enemy.state = 'watchful';
       enemy.surgeTime = 0;
+      enemy.stanceAngle = null;
       if (d > detection + 7) enemy.alertShown = false;
-      actor.setLocomotion(0, { grounded: true, dt });
+      // Short, bounded patrols keep guardians alive in the world while the
+      // learner explores, rather than leaving them frozen at their spawn points.
+      enemy.patrolTimer -= dt;
+      if (enemy.patrolTimer <= 0 || distance(p, enemy.patrolTarget) < 0.38) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 1.1 + Math.random() * 1.8;
+        enemy.patrolTarget = {
+          x: enemy.definition.x + Math.cos(angle) * radius,
+          z: enemy.definition.z + Math.sin(angle) * radius
+        };
+        enemy.patrolTimer = 2.8 + Math.random() * 2.8;
+      }
+      const patrolDistance = distance(p, enemy.patrolTarget);
+      if (patrolDistance > 0.3) {
+        steer(enemy, dt, enemy.patrolTarget);
+        const step = Math.min(patrolDistance, 0.78 * dt);
+        p.x += enemy.moveDirection.x * step;
+        p.z += enemy.moveDirection.z * step;
+        actor.setLocomotion(step / Math.max(dt, 0.001), { grounded: true, dt });
+      } else {
+        actor.setLocomotion(0, { grounded: true, dt });
+      }
       return;
     }
 
@@ -619,6 +515,7 @@ export function createGameplayV8(options) {
     }
 
     if (d > standOff + 0.42) {
+      enemy.stanceAngle = null;
       const lead = enemy.surgeTime > 0 ? 0.2 : 0.12;
       const localTarget = targetInfo.id === (multiplayer?.room?.sessionId || '');
       const velocity = localTarget ? (player.velocity || { x: 0, z: 0 }) : { x: 0, z: 0 };
@@ -642,24 +539,39 @@ export function createGameplayV8(options) {
         dt
       });
     } else {
-      // At close range the guardian keeps moving around the player instead of
-      // freezing face-to-face or clipping into the player model.
-      enemy.orbitAngle += dt * 0.58 * enemy.orbitDirection;
-      const orbitRadius = standOff + 0.2;
-      const orbitTarget = {
-        x: targetPosition.x + Math.cos(enemy.orbitAngle) * orbitRadius,
-        z: targetPosition.z + Math.sin(enemy.orbitAngle) * orbitRadius
+      // Hold a respectful distance and face the learner. Reposition only after
+      // a pause, so a guardian feels purposeful rather than endlessly circling.
+      if (!Number.isFinite(enemy.stanceAngle)) {
+        enemy.stanceAngle = Math.atan2(p.z - targetPosition.z, p.x - targetPosition.x);
+        enemy.stanceTimer = 1.25 + Math.random() * 0.65;
+      }
+      const orbitRadius = standOff + 0.18;
+      let stanceTarget = {
+        x: targetPosition.x + Math.cos(enemy.stanceAngle) * orbitRadius,
+        z: targetPosition.z + Math.sin(enemy.stanceAngle) * orbitRadius
       };
-      steer(enemy, dt, orbitTarget);
-      const orbitDistance = distance(p, orbitTarget);
-      const orbitSpeed = isHollow ? 2.35 : 1.85;
-      const step = Math.min(orbitDistance, orbitSpeed * dt);
-      if (step > 0.015) {
+      let stanceDistance = distance(p, stanceTarget);
+      if (stanceDistance <= 0.32) {
+        enemy.stanceTimer -= dt;
+        if (enemy.stanceTimer <= 0) {
+          enemy.stanceAngle += enemy.orbitDirection * (0.72 + Math.random() * 0.48);
+          enemy.orbitDirection *= -1;
+          enemy.stanceTimer = 3.2 + Math.random() * 2.2;
+          stanceTarget = {
+            x: targetPosition.x + Math.cos(enemy.stanceAngle) * orbitRadius,
+            z: targetPosition.z + Math.sin(enemy.stanceAngle) * orbitRadius
+          };
+          stanceDistance = distance(p, stanceTarget);
+        }
+      }
+      const step = Math.min(stanceDistance, 1.35 * dt);
+      if (stanceDistance > 0.28) {
+        steer(enemy, dt, stanceTarget);
         p.x += enemy.moveDirection.x * step;
         p.z += enemy.moveDirection.z * step;
       }
-      enemy.state = d <= 4.9 ? 'challenge-ready' : 'circling';
-      actor.setLocomotion(step / Math.max(dt, 0.001), { grounded: true, dt });
+      enemy.state = d <= 4.9 ? 'challenge-ready' : 'repositioning';
+      actor.setLocomotion(step > 0.015 ? step / Math.max(dt, 0.001) : 0, { grounded: true, dt });
     }
 
     // Keep the guardian's attention visibly fixed on the player after steering
@@ -670,7 +582,6 @@ export function createGameplayV8(options) {
       Math.cos(faceYaw - actor.group.rotation.y)
     );
     actor.group.rotation.y += clamp(faceDelta, -6.4 * dt, 6.4 * dt);
-    enemy.attackWindup = 0;
   }
 
   function update(dt, now = 0) {
