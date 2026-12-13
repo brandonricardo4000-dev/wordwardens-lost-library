@@ -454,54 +454,76 @@ export class Player{
   this.updateDiagnostics();
  }
  resolveCameraObstruction(dt){
-  // Recompute obstruction at a modest fixed cadence, but move the camera every
-  // frame. This avoids the visible 35ms position snaps that caused jitter.
+  // Keep a stable orbit. The old implementation derived its direction from the
+  // already-obstructed camera position; every collision therefore changed the
+  // next desired angle and could trap the camera above/alongside the player.
   this.cameraCheckTimer-=dt;
   this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
-  if(this.cameraCheckTimer<=0){
-   this.cameraCheckTimer=.075;
-   this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-   const currentDistance=this.cameraDirection.length();
-   if(currentDistance>.001){
-    this.cameraDirection.multiplyScalar(1/currentDistance);
-    this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
-    this.cameraRaycaster.near=.22;
-    this.cameraRaycaster.far=9.6;
-    const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
-     .find(item=>item.object?.isMesh&&item.object.material);
-    const safeDistance=hit
-     ?THREE.MathUtils.clamp(hit.distance-.95,4.0,9.6)
-     :9.6;
-    this.cameraDistance=safeDistance;
-    this.cameraDesiredPosition.copy(this.cameraTarget)
-     .addScaledVector(this.cameraDirection,safeDistance);
-    if(hit)this.cameraDesiredPosition.y+=Math.min(.28,Math.max(0,9.6-safeDistance)*.08);
-    this.cameraHasDesiredPosition=true;
-   }
+  if(this.cameraOrbitAzimuth===undefined){
+   this.cameraOrbitAzimuth=this.controls.azimuthAngle;
+   this.cameraOrbitPolar=this.controls.polarAngle;
   }
+
+  const cameraIsStable=this.cameraDistance>=9.35;
+  if(cameraIsStable&&!this.cameraHasDesiredPosition){
+   this.cameraOrbitAzimuth=this.controls.azimuthAngle;
+   this.cameraOrbitPolar=this.controls.polarAngle;
+  }
+  // Accept manual orbit changes while the camera is clear, but never learn an
+  // angle produced by our own collision correction.
+  if(cameraIsStable&&this.cameraCheckTimer<=0){
+   this.cameraOrbitAzimuth=this.controls.azimuthAngle;
+   this.cameraOrbitPolar=this.controls.polarAngle;
+  }
+
+  const orbitDirection=new THREE.Vector3().setFromSphericalCoords(
+   1,
+   THREE.MathUtils.clamp(this.cameraOrbitPolar,.42,1.28),
+   this.cameraOrbitAzimuth
+  );
+  const baseDistance=9.6;
+  this.cameraDirection.copy(orbitDirection);
+  if(this.cameraCheckTimer<=0){
+   this.cameraCheckTimer=.05;
+   this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
+   this.cameraRaycaster.near=.28;
+   this.cameraRaycaster.far=baseDistance;
+   const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
+    .find(item=>item.object?.isMesh&&item.object.material&&item.distance>0.35);
+   // A close wall may require a temporary pull-in, but do not collapse the boom
+   // to the old 4-unit minimum. Fade geometry in front of the player as well.
+   const safeDistance=hit
+    ?THREE.MathUtils.clamp(hit.distance-.7,5.4,baseDistance)
+    :baseDistance;
+   this.cameraDistance=safeDistance;
+   this.cameraDesiredPosition.copy(this.cameraTarget)
+    .addScaledVector(this.cameraDirection,safeDistance);
+   this.cameraHasDesiredPosition=true;
+  }
+
   if(this.cameraHasDesiredPosition){
-   // Frame-rate independent easing; never switch between lateral candidate rays.
-   const alpha=1-Math.exp(-7.5*Math.min(Math.max(dt,0),.05));
+   const returning=this.cameraDistance>=baseDistance-.05;
+   const speed=returning?5.2:13.5;
+   const alpha=1-Math.exp(-speed*Math.min(Math.max(dt,0),.05));
    this.cameraSmoothedPosition.copy(this.camera.position)
     .lerp(this.cameraDesiredPosition,alpha);
-   this.controls.setPosition(
-    this.cameraSmoothedPosition.x,
-    this.cameraSmoothedPosition.y,
-    this.cameraSmoothedPosition.z,
-    false
+   // setLookAt updates CameraControls' internal spherical state together with
+   // the position, preventing its next update from fighting the boom correction.
+   this.controls.setLookAt(
+    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
+    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
    );
   }
 
-  // Keep the existing selective fade, but update it less frequently and only
-  // against the stable camera-to-player sightline.
-  if(this.cameraCheckTimer>.035)return;
+  // Fade only meshes that actually intersect the camera-to-player sightline.
+  if(this.cameraCheckTimer>.025)return;
   const offset=this.camera.position.clone().sub(this.cameraTarget);
-  const distance=offset.length();
-  if(distance<.001)return;
-  offset.multiplyScalar(1/distance);
+  const sightDistance=offset.length();
+  if(sightDistance<.001)return;
+  offset.multiplyScalar(1/sightDistance);
   this.cameraRaycaster.set(this.cameraTarget,offset);
-  this.cameraRaycaster.near=.18;
-  this.cameraRaycaster.far=distance;
+  this.cameraRaycaster.near=.2;
+  this.cameraRaycaster.far=sightDistance;
   const blocked=new Set();
   for(const hit of this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)){
    if(hit.object?.isMesh&&hit.object.material)blocked.add(hit.object);
