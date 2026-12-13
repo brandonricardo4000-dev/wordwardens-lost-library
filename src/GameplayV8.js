@@ -543,6 +543,7 @@ export function createGameplayV8(options) {
   function updateKnowledgeGuardian(enemy, dt) {
     const actor = enemy.actor, p = actor.group.position;
     if (!actor.group.visible || enemy.defeated) return;
+    if (!state.elderMet && enemy.definition.id !== 'hollow') { enemy.state='watchful';actor.setLocomotion(0,{grounded:true,dt});return; }
     const dx = player.position.x - p.x, dz = player.position.z - p.z, d = Math.hypot(dx, dz);
     const detection = enemy.tier.detection;
     if (d <= detection && d > 4.1) {
