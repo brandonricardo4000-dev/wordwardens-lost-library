@@ -16,5 +16,7 @@ export function resolveBlockedHorizontalVelocity(
   const directionX = actualX / actualLength;
   const directionZ = actualZ / actualLength;
   const allowedSpeed = Math.max(0, velocityX * directionX + velocityZ * directionZ);
-  return { x: directionX * allowedSpeed, z: directionZ * allowedSpeed };
+  const x = directionX * allowedSpeed;
+  const z = directionZ * allowedSpeed;
+  return { x: x === 0 ? 0 : x, z: z === 0 ? 0 : z };
 }
