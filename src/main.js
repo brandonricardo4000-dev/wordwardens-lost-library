@@ -275,10 +275,15 @@ function frame(now){
    }else{
     const sealsRestored=Object.keys(state.restored).filter(k=>state.restored[k]).length===4;
     const bossDistance=bossActor?dist(player.position,bossActor.group.position):Infinity;
-    if(sealsRestored&&!state.bossDefeated&&bossActor?.group.visible&&bossDistance<=6.4){
-     currentTarget={id:'boss',label:'Begin the Hollow King’s final Scripture trial',x:bossActor.group.position.x,z:bossActor.group.position.z,d:bossDistance};
+    if(sealsRestored&&!state.bossDefeated&&bossActor?.group.visible&&bossDistance<=10){
+     const bossLabel=bossDistance>7.5
+      ? 'The Hollow King is advancing — prepare for the final Scripture trial'
+      : bossDistance>4.6
+       ? 'The Hollow King is pressing closer — face the final trial when ready'
+       : 'Begin the Hollow King’s final Scripture trial';
+     currentTarget={id:'boss',label:bossLabel,x:bossActor.group.position.x,z:bossActor.group.position.z,d:bossDistance};
      showInteraction(currentTarget);
-     if(!guardianAutoEngaged.has('hollow')&&!modalOpen){guardianAutoEngaged.add('hollow');UI.toast('The Hollow King presents his final claim. Test it with Scripture.');interact('boss');}
+     if(bossDistance<=4.6&&!guardianAutoEngaged.has('hollow')&&!modalOpen){guardianAutoEngaged.add('hollow');UI.toast('The Hollow King is upon you. Test his final claim with Scripture.');interact('boss');}
     }else if(currentTarget){showInteraction(currentTarget);}else hideInteraction();
    }
   }
