@@ -255,14 +255,21 @@ function frame(now){
    const approaching=GUARDIANS
     .filter(g=>!state.recovered[g.id]&&actors[g.id]?.group.visible)
     .map(g=>({guardian:g,actor:actors[g.id],distance:dist(player.position,actors[g.id].group.position)}))
-    .filter(item=>item.distance<=6.4)
+    .filter(item=>item.distance<=10)
     .sort((a,b)=>a.distance-b.distance)[0];
    if(approaching){
-    const target={id:approaching.guardian.id,label:'Begin Scripture challenge with '+approaching.guardian.name,x:approaching.actor.group.position.x,z:approaching.actor.group.position.z,d:approaching.distance};
+    const label=approaching.distance>7.5
+     ? approaching.guardian.name+' is closing in — prepare for a Scripture challenge'
+     : approaching.distance>4.6
+      ? approaching.guardian.name+' is pressing closer — begin the trial when ready'
+      : 'Begin the Scripture trial with '+approaching.guardian.name;
+    const target={id:approaching.guardian.id,label,x:approaching.actor.group.position.x,z:approaching.actor.group.position.z,d:approaching.distance};
     currentTarget=target;showInteraction(target);
-    if(!guardianAutoEngaged.has(approaching.guardian.id)&&!modalOpen){
+    // Do not interrupt the player at the edge of detection. Let the guardian
+    // visibly close the gap first; the touch/keyboard interaction remains available.
+    if(approaching.distance<=4.6&&!guardianAutoEngaged.has(approaching.guardian.id)&&!modalOpen){
      guardianAutoEngaged.add(approaching.guardian.id);
-     UI.toast(approaching.guardian.name+' has reached you. Your Scripture trial begins.');
+     UI.toast(approaching.guardian.name+' is upon you. Your Scripture trial begins.');
      interact(approaching.guardian.id);
     }
    }else{
