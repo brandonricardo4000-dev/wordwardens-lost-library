@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {World,LOCATIONS} from './World.js';
 import {Player} from './Player.js';
-import {GUARDIANS,FINAL_TRIAL,buildGuardianEncounter} from './Quest.js';
+import {GUARDIANS,FINAL_TRIAL,buildGuardianEncounter,buildFinalEncounter} from './Quest.js';
 import {getLevelInfo} from './Beliefs.js';
 import {createBeliefAcademy} from './BeliefAcademy.js';
 import {getRenderProfile,createComposer,addGuardianAura,spawnBurst} from './Effects.js';
@@ -97,7 +97,7 @@ function nearestTarget(){
   if(!state.clues.includes(q.id))candidates.push({id:q.id,label:q.challenge?`Investigate ${q.name}`:`Examine ${q.name}`,x:q.x,z:q.z,d:dist(p,q)});
  }
  for(const n of townCitizens){const np=n.actor.group.position;candidates.push({id:n.id,label:`Speak with ${n.name}`,x:np.x,z:np.z,d:dist(p,np)});}
- if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Confront the Hollow King',x:53,z:-8,d:dist(p,{x:53,z:-8})});
+ if(Object.keys(state.restored).filter(k=>state.restored[k]).length===4&&!state.bossDefeated)candidates.push({id:'boss',label:'Face the Hollow King’s final Scripture trial',x:53,z:-8,d:dist(p,{x:53,z:-8})});
  if(state.bossDefeated&&!state.rescued)candidates.push({id:'mira',label:'Free Mira',x:63,z:-8,d:dist(p,{x:63,z:-8})});
  // Give a nearby guardian encounter priority so a clue or town NPC cannot steal the interaction.
  const guardianTarget=candidates.filter(c=>GUARDIANS.some(g=>g.id===c.id)).sort((a,b)=>a.d-b.d)[0];
@@ -164,7 +164,22 @@ function interact(id){
   }
   state.clues.push(id);save();dialogueOpen(clue.title,clue.text,'FIELD DISCOVERY');updateMap();return;
  }
- if(id==='boss'){if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}openPuzzle(FINAL_TRIAL,()=>{state.bossDefeated=true;gameplay?.grantReward('boss','hollow');state.xp+=120;state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});if(bossActor)bossActor.play('death',true);Audio.sfx.bossDefeated();particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);save();setObjective();});return;}
+ if(id==='boss'){
+  if(Object.keys(state.restored).filter(k=>state.restored[k]).length<4){UI.toast('The fortress seal is still closed. Restore all four Echo Seals.');return;}
+  const history=state.encounterHistory?.hollow||[];
+  const finalChallenge=buildFinalEncounter(getLevelInfo(state.xp).level,history);
+  state.encounterHistory||={};state.encounterHistory.hollow=[...history,...finalChallenge.questions.map(q=>q.id)].slice(-32);save();
+  openPuzzle(finalChallenge,()=>{
+   state.bossDefeated=true;gameplay?.grantReward('boss','hollow');state.xp+=120;
+   state.codex.push({verse:FINAL_TRIAL.verse,ref:FINAL_TRIAL.ref,lesson:FINAL_TRIAL.lesson});
+   // The Hollow King's deception is dissolved by the learner's demonstrated understanding.
+   if(bossActor)bossActor.play('idle',true);
+   Audio.sfx.bossDefeated();
+   particles.push(spawnBurst(scene,new THREE.Vector3(54,2,-8),0x9b8bc8,{count:75,speed:3.6,life:1.3}));
+   setTimeout(()=>{if(bossActor)bossActor.group.visible=false;if(miraActor){miraActor.group.visible=true;miraActor.group.position.set(63,0,-8);miraActor.play('idle');}},1500);
+   save();setObjective();
+  });return;
+ }
  if(id==='mira'){state.rescued=true;save();Audio.sfx.rescue();particles.push(spawnBurst(scene,new THREE.Vector3(63,1.5,-8),0xf0d18a,{count:64,speed:3.1,life:1.15}));UI.hide('dialogueScreen');UI.show('endingScreen');paused=true;modalOpen=true;return;}
 }
 
