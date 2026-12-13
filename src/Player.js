@@ -264,7 +264,7 @@ export class Player{
   controller.setApplyImpulsesToDynamicBodies(false);
 
   const controls=new CameraControls(camera,renderer.domElement);
-  controls.minDistance=4.0;controls.maxDistance=13.0;
+  controls.minDistance=5.6;controls.maxDistance=13.0;
   controls.minPolarAngle=.3;controls.maxPolarAngle=1.22;
   controls.smoothTime=.11;controls.draggingSmoothTime=.075;controls.dollySpeed=.72;controls.truckSpeed=1.25;
   controls.azimuthRotateSpeed=.78;controls.polarRotateSpeed=.68;
@@ -275,8 +275,11 @@ export class Player{
   controls.mouseButtons.right=CameraControls.ACTION.TRUCK;
   controls.touches.one=CameraControls.ACTION.NONE;
   controls.touches.two=CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-  controls.setLookAt(spawn.x,spawn.y+5.7,spawn.z-9.6,
-   spawn.x,spawn.y+1.15,spawn.z,false);
+  const initialCameraOffset=new THREE.Vector3().setFromSphericalCoords(9.6,1.08,Math.PI);
+  controls.setLookAt(
+   spawn.x+initialCameraOffset.x,spawn.y+1.02+initialCameraOffset.y,spawn.z+initialCameraOffset.z,
+   spawn.x,spawn.y+1.02,spawn.z,false
+  );
   physics.step();
 
   window.addEventListener('keydown',e=>{
@@ -295,9 +298,8 @@ export class Player{
   this.cameraCheckTimer=0;
   this.cameraRaycaster=new THREE.Raycaster();
   this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();
-  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();
-  this.cameraHasDesiredPosition=false;this.cameraDistance=9.6;this.cameraDesiredDistance=9.6;
-  this.cameraFollowYaw=null;this.cameraFollowPolar=1.08;this.cameraFadeTimer=0;
+  this.cameraDesiredPosition=new THREE.Vector3();this.cameraSmoothedPosition=new THREE.Vector3();this.cameraHasDesiredPosition=false;
+  this.cameraDistance=9.6;this.cameraDesiredDistance=9.6;this.cameraFollowYaw=null;this.cameraFollowPolar=1.08;this.cameraFadeTimer=0;
   this.cameraOccluded=new Set();this.cameraMaterialCache=new WeakMap();
   this.debugOverlay=null;this.debugCapsule=null;this.debugGroundMarker=null;
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).get('debugPlayer')==='1')this.installDiagnostics();
@@ -343,17 +345,12 @@ export class Player{
   this.cameraFollowYaw=rearCameraYaw(actor?.group?.rotation?.y??0);
   const offset=new THREE.Vector3().setFromSphericalCoords(9.6,this.cameraFollowPolar,this.cameraFollowYaw);
   this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
-  this.cameraSmoothedPosition.set(
-   this.cameraTarget.x+offset.x,
-   this.cameraTarget.y+offset.y,
-   this.cameraTarget.z+offset.z
-  );
+  this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
   );
-  this.cameraHasDesiredPosition=true;
-  this.cameraDistance=9.6;this.cameraDesiredDistance=9.6;
+  this.cameraDesiredDistance=9.6;this.cameraDistance=9.6;
  }
  resetPosition(){
   this.pos.set(this.spawn.x,this.spawn.y,this.spawn.z);
@@ -362,16 +359,15 @@ export class Player{
   this.wasAirborne=false;this.landingPulse=0;
   this.body.setTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z},true);
   this.body.setNextKinematicTranslation({x:this.pos.x,y:this.pos.y,z:this.pos.z});
-  const facingYaw=this.actor?.group.rotation.y??0;
-  this.cameraFollowYaw=rearCameraYaw(facingYaw);
+  this.cameraFollowYaw=rearCameraYaw(this.actor?.group?.rotation?.y??0);
+  this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
   const offset=new THREE.Vector3().setFromSphericalCoords(9.6,this.cameraFollowPolar,this.cameraFollowYaw);
+  this.cameraSmoothedPosition.copy(this.cameraTarget).add(offset);
   this.controls.setLookAt(
-   this.pos.x+offset.x,this.pos.y+1.02+offset.y,this.pos.z+offset.z,
-   this.pos.x,this.pos.y+1.02,this.pos.z,false
+   this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
+   this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
   );
-  this.cameraDesiredDistance=9.6;this.cameraDistance=9.6;
-  this.cameraSmoothedPosition.copy(this.camera.position);
-  this.cameraHasDesiredPosition=true;
+  this.cameraDesiredDistance=9.6;this.cameraDistance=9.6;this.cameraHasDesiredPosition=true;
   this.syncActorToPlayer();
  }
  update(dt){
@@ -439,35 +435,71 @@ export class Player{
   this.physics.step();
 
   const horizontalSpeed=Math.hypot(this.velocity.x,this.velocity.z);
-  const moved=Math.hypot(actu resolveCameraObstruction(dt){
+  const moved=Math.hypot(actual.x,actual.z);
+  this.moving=this.grounded&&horizontalSpeed>.14&&moved>.0001;
+  let turnAmount=0;
+  if(this.actor){
+   this.syncActorToPlayer();
+   if(horizontalSpeed>.12){
+    const wantedYaw=Math.atan2(this.velocity.x,this.velocity.z);
+    const yawDelta=THREE.MathUtils.euclideanModulo(
+     wantedYaw-this.actor.group.rotation.y+Math.PI,Math.PI*2
+    )-Math.PI;
+    const turnRate=THREE.MathUtils.clamp(4.8+horizontalSpeed*.72,5.5,10.5);
+    const turnStep=THREE.MathUtils.clamp(yawDelta,-turnRate*dt,turnRate*dt);
+    this.actor.group.rotation.y+=turnStep;
+    turnAmount=THREE.MathUtils.clamp(turnStep/Math.max(.001,turnRate*dt),-1,1);
+   }
+  }
+  if(this.grounded&&this.wasAirborne){
+   this.landingPulse=1;
+   this.wasAirborne=false;
+  }
+  if(!this.grounded)this.wasAirborne=true;
+  this.landingPulse=Math.max(0,(this.landingPulse||0)-dt*4.2);
+  if(this.actor){
+   this.actor.setLocomotion(horizontalSpeed,{
+    grounded:this.grounded,
+    sprinting:this.sprinting,
+    verticalVelocity:this.ySpeed,
+    turn:turnAmount,
+    landing:this.landingPulse,
+    dt
+   });
+  }
+  this.controls.setTarget(this.pos.x,this.pos.y+.92,this.pos.z,false);
+  this.controls.update(dt);
+  this.resolveCameraObstruction(dt);
+  this.updateDiagnostics();
+ }
+ resolveCameraObstruction(dt){
   this.cameraTarget.set(this.pos.x,this.pos.y+1.02,this.pos.z);
   const facingYaw=this.actor?.group?.rotation?.y??0;
   const targetYaw=rearCameraYaw(facingYaw);
   if(this.cameraFollowYaw===null)this.cameraFollowYaw=targetYaw;
-  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,10.5);
+  this.cameraFollowYaw=dampCameraYaw(this.cameraFollowYaw,targetYaw,dt,12);
 
-  // Keep the lens behind the character. A wall may shorten the boom, but it
-  // cannot redefine the camera angle or move it around to the front/overhead.
+  // The camera direction always comes from the character's facing direction.
+  // Obstacles can shorten the boom, but cannot turn it toward the front or overhead.
   this.cameraDirection.setFromSphericalCoords(1,this.cameraFollowPolar,this.cameraFollowYaw);
 
   this.cameraCheckTimer-=dt;
   if(this.cameraCheckTimer<=0){
    this.cameraCheckTimer=.075;
    this.cameraRaycaster.set(this.cameraTarget,this.cameraDirection);
-   this.cameraRaycaster.near=.28;
+   this.cameraRaycaster.near=.3;
    this.cameraRaycaster.far=9.6;
    const hit=this.cameraRaycaster.intersectObjects(this.cameraMeshes,true)
-    .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.4);
-   this.cameraDesiredDistance=cameraBoomDistance(hit?.distance,9.6,5.6,.82);
+    .find(item=>item.object?.isMesh&&item.object.material&&item.distance>.45);
+   this.cameraDesiredDistance=cameraBoomDistance(hit?.distance,9.6,5.6,.85);
   }
 
   this.cameraDesiredPosition.copy(this.cameraTarget)
    .addScaledVector(this.cameraDirection,this.cameraDesiredDistance);
   const obstructed=this.cameraDesiredDistance<9.55;
-  const positionResponse=obstructed?15:8.5;
-  const alpha=1-Math.exp(-positionResponse*Math.min(Math.max(dt,0),.05));
-  this.cameraSmoothedPosition.copy(this.camera.position)
-   .lerp(this.cameraDesiredPosition,alpha);
+  const response=obstructed?14:9;
+  const blend=1-Math.exp(-response*Math.min(Math.max(dt,0),.05));
+  this.cameraSmoothedPosition.copy(this.camera.position).lerp(this.cameraDesiredPosition,blend);
   this.controls.setLookAt(
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
@@ -475,8 +507,8 @@ export class Player{
   this.cameraDistance=this.cameraDesiredDistance;
   this.cameraHasDesiredPosition=true;
 
-  // Update material visibility separately from camera steering. Preserve each
-  // mesh's original material object so repeated fades cannot accumulate clones.
+  // Visibility fading is separate from camera steering. Restore original materials
+  // when they no longer intersect this stable rear sightline.
   this.cameraFadeTimer-=dt;
   if(this.cameraFadeTimer>0)return;
   this.cameraFadeTimer=.12;
@@ -515,29 +547,7 @@ export class Player{
    }
   }
   this.cameraOccluded=blocked;
- }ersectObjects(this.cameraMeshes,true)){
-   if(hit.object?.isMesh&&hit.object.material)blocked.add(hit.object);
-  }
-  for(const mesh of this.cameraOccluded){
-   if(blocked.has(mesh))continue;
-   const cached=this.cameraMaterialCache.get(mesh);
-   if(!cached)continue;
-   const restore=(mat,old)=>{if(!mat||!old)return;mat.opacity=old.opacity;mat.transparent=old.transparent;mat.depthWrite=old.depthWrite;mat.side=old.side;mat.needsUpdate=true;};
-   if(Array.isArray(mesh.material))mesh.material.forEach((mat,i)=>restore(mat,cached[i]));
-   else restore(mesh.material,cached);
-  }
-  for(const mesh of blocked){
-   if(!this.cameraMaterialCache.has(mesh)){
-    const save=mat=>({opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,side:mat.side});
-    this.cameraMaterialCache.set(mesh,Array.isArray(mesh.material)?mesh.material.map(save):save(mesh.material));
-    mesh.material=Array.isArray(mesh.material)?mesh.material.map(mat=>mat.clone()):mesh.material.clone();
-   }
-   const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-   for(const mat of materials){mat.transparent=true;mat.opacity=.14;mat.depthWrite=false;mat.side=THREE.DoubleSide;mat.needsUpdate=true;}
-  }
-  this.cameraOccluded=blocked;
  }
-
  get position(){return this.pos;}
  dispose(){
   for(const mesh of this.cameraOccluded){
@@ -547,5 +557,6 @@ export class Player{
    if(Array.isArray(faded))faded.forEach((mat,i)=>{if(mat!==original[i])mat?.dispose?.();});
    else if(faded!==original)faded?.dispose?.();
   }
+
   this.cameraOccluded.clear();this.controls.dispose();if(this.debugOverlay?.parentNode)this.debugOverlay.parentNode.removeChild(this.debugOverlay);if(this.debugCapsule){this.scene.remove(this.debugCapsule);this.debugCapsule.geometry.dispose();this.debugCapsule.material.dispose();}if(this.debugGroundMarker){this.scene.remove(this.debugGroundMarker);this.debugGroundMarker.geometry.dispose();this.debugGroundMarker.material.dispose();}this.physics.free();}
 }
