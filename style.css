@@ -334,3 +334,45 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #e0b9
  #start .chapter-copy h2{font-size:14px}
  #start .chapter-copy p{font-size:9px}
 }
+
+
+/* Guardian encounter UI: clearly communicate a staged knowledge test. */
+.encounter-meta{margin:0 0 10px;padding:8px 10px;border-left:2px solid #c4a568;background:rgba(193,160,96,.09);color:#a58a58;font-size:8px;font-weight:800;letter-spacing:.12em;line-height:1.5}
+#puzzleProgress{font-weight:800;letter-spacing:.12em}
+#puzzleFeedback{min-height:2.2em}
+.match-item.matched{border-color:#77a98b!important;background:#dce9dc!important;color:#29463b!important}
+.match-item.selected{border-color:#c6a45e!important;box-shadow:0 0 0 2px #c6a45e35}
+.word.selected{background:#314c48!important;color:#f8edda!important}
+.answer-line{min-height:50px;display:flex;flex-wrap:wrap;gap:7px;padding:9px;border:1px dashed #a88c5e;border-radius:8px;background:#f4ead8}
+.word-bank{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.word-bank .word{padding:9px 11px;border:1px solid #a68a5c;border-radius:7px;background:#fff8ea;color:#344640;font-size:12px}
+.puzzle-prompt{font:600 15px/1.55 Spectral,serif}
+.puzzle-option{min-height:44px;white-space:normal;text-align:left;line-height:1.4}
+.match-grid{gap:10px}
+.match-item{min-height:46px;white-space:normal;font-size:12px;line-height:1.35}
+
+/* More cinematic chapter-select treatment while the live 3D valley remains behind the menu. */
+#start .chapter-art{position:relative;isolation:isolate;min-height:210px;background:
+ radial-gradient(circle at 50% 46%,rgba(226,190,116,.24),transparent 27%),
+ radial-gradient(ellipse at 50% 70%,rgba(62,104,88,.55),transparent 66%),
+ linear-gradient(145deg,#314a43 0%,#162a2b 50%,#0b171b 100%);overflow:hidden}
+#start .chapter-art:before{content:"";position:absolute;inset:12% 18%;border:1px solid rgba(222,188,115,.27);transform:rotate(45deg);box-shadow:0 0 35px rgba(218,183,111,.12),inset 0 0 35px rgba(218,183,111,.08);z-index:-1}
+#start .chapter-art:after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,239,196,.11) 49%,transparent 56%);transform:translateX(-70%);animation:ww-sigil-sheen 8s ease-in-out infinite;pointer-events:none}
+#start .chapter-sigil{animation:ww-sigil-pulse 4.5s ease-in-out infinite;background:radial-gradient(circle,#3b544b 0%,#172a2b 72%);font-size:43px}
+#start .chapter-copy h2{font-size:clamp(24px,2.5vw,31px)}
+#start .gold,#start .ghost{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+#start .gold:hover,#start .ghost:hover{transform:translateY(-2px);filter:brightness(1.08)}
+#start .gold:focus-visible,#start .ghost:focus-visible{outline:2px solid #fff0c2;outline-offset:3px}
+#start .chapter-panel{animation:ww-panel-enter .7s cubic-bezier(.2,.8,.2,1) both}
+#start main{animation:ww-title-enter .65s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ww-sigil-pulse{0%,100%{box-shadow:0 0 28px rgba(217,187,120,.14),inset 0 0 25px rgba(217,187,120,.1);transform:scale(1)}50%{box-shadow:0 0 54px rgba(217,187,120,.3),inset 0 0 32px rgba(217,187,120,.16);transform:scale(1.035)}}
+@keyframes ww-sigil-sheen{0%,34%{transform:translateX(-70%)}70%,100%{transform:translateX(70%)}}
+@keyframes ww-panel-enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ww-title-enter{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#start .chapter-sigil,#start .chapter-art:after,#start .chapter-panel,#start main{animation:none!important}#start .gold,#start .ghost{transition:none!important}}
+@media(max-width:800px){
+ #start .chapter-art{min-height:126px}
+ #start .chapter-sigil{width:58px;height:58px;font-size:28px}
+ #start .chapter-copy h2{font-size:18px}
+ #start .chapter-stats span{font-size:6px}
+}
