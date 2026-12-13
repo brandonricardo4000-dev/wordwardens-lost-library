@@ -201,7 +201,6 @@ function updateVitals(){
 }
 function updateArea(){const a=currentArea();if(a.id!==lastArea&&started){lastArea=a.id;UI.toast(a.name);} $('areaName').textContent=a.name;$('areaTag').textContent=a.name;}
 let lastArea='town',targetTimer=0,mapTimer=0;
-const guardianAutoEngaged=new Set();
 
 function updateCitizens(dt){
  for(const n of townCitizens){
@@ -248,9 +247,6 @@ function frame(now){
   targetTimer-=dt;
   if(targetTimer<=0){
    targetTimer=.12;
-   // Re-arm a guardian only after the player deliberately leaves its encounter area.
-   for(const g of GUARDIANS){const actor=actors[g.id];if(!actor||state.recovered[g.id])continue;if(dist(player.position,actor.group.position)>10)guardianAutoEngaged.delete(g.id);}
-   if(bossActor&&dist(player.position,bossActor.group.position)>10)guardianAutoEngaged.delete('hollow');
    currentTarget=nearestTarget();
    const approaching=GUARDIANS
     .filter(g=>!state.recovered[g.id]&&actors[g.id]?.group.visible)
