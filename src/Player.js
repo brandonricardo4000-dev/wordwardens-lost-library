@@ -373,7 +373,7 @@ export class Player{
    this.cameraSmoothedPosition.x,this.cameraSmoothedPosition.y,this.cameraSmoothedPosition.z,
    this.cameraTarget.x,this.cameraTarget.y,this.cameraTarget.z,false
   );
-  this.cameraDesiredDistance=9.6;this.cameraDistance=9.6;this.cameraHasDesiredPosition=true;
+  this.cameraDesiredDistance=followDistance;this.cameraDistance=followDistance;this.cameraHasDesiredPosition=true;
   this.syncActorToPlayer();
  }
  update(dt){
